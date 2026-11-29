@@ -216,14 +216,14 @@ recordTest('ST-08', 'リポジトリキャッシュ追跡整合(.gitignore)', ca
 // -------------------------------------------------------------
 console.log('\n[SECTION 3] Data Invariants (DT-01 ~ DT-15)...');
 
-// DT-01: 1,165 castles, id and name unique
+// DT-01: 1,169 castles, id and name unique
 const castleCount = SCRE_DATA.length;
 const idSet = new Set(SCRE_DATA.map(c => c.id));
 const nameSet = new Set(SCRE_DATA.map(c => c.name));
-recordTest('DT-01', '城娘1,165体・ID/名称重複なし',
-  castleCount === 1165 && idSet.size === 1165 && nameSet.size === 1165,
+recordTest('DT-01', '城娘1,169体・ID/名称重複なし',
+  castleCount === 1169 && idSet.size === 1169 && nameSet.size === 1169,
   `count=${castleCount}, idSet=${idSet.size}, nameSet=${nameSet.size}`,
-  'count=1165, idSet=1165, nameSet=1165');
+  'count=1169, idSet=1169, nameSet=1169');
 
 // DT-02: parseWarnings empty
 const warningCastles = SCRE_DATA.filter(c => c.parseWarnings && c.parseWarnings.length > 0).map(c => c.name);
@@ -281,12 +281,12 @@ SCRE_DATA.forEach(c => {
 recordTest('DT-05', 'effects target語彙が既知語彙(self/inRange/all/"")のみ', unknownTargets.size === 0,
   `unknownTargets=${Array.from(unknownTargets).join(', ') || 'none'}`, 'unknownTargets=none');
 
-// DT-06: rangeKind distribution (557 / 544 / 64)
+// DT-06: rangeKind distribution (559 / 546 / 64)
 const rkCounts = {};
 SCRE_DATA.forEach(c => { rkCounts[c.rangeKind] = (rkCounts[c.rangeKind] || 0) + 1; });
-recordTest('DT-06', 'rangeKind分布 近557 / 遠544 / 遠近64',
-  rkCounts['近'] === 557 && rkCounts['遠'] === 544 && rkCounts['遠近'] === 64,
-  JSON.stringify(rkCounts), JSON.stringify({ '近': 557, '遠': 544, '遠近': 64 }));
+recordTest('DT-06', 'rangeKind分布 近559 / 遠546 / 遠近64',
+  rkCounts['近'] === 559 && rkCounts['遠'] === 546 && rkCounts['遠近'] === 64,
+  JSON.stringify(rkCounts), JSON.stringify({ '近': 559, '遠': 546, '遠近': 64 }));
 
 // DT-07: Kai2 remodelStages consistency (Resolved in Prompt 11: 0 missing)
 const missingKai2 = SCRE_DATA.filter(c => {
@@ -324,13 +324,13 @@ SCRE_DATA.forEach(c => {
 recordTest('DT-09', 'remodelFormsおよび改弐タブ城娘の立ち絵URL存在', missingIllustInForms.length === 0,
   `missingCount=${missingIllustInForms.length}`, 'missingCount=0');
 
-// DT-10: 5 castles without tokugi/taiha
+// DT-10: 6 castles without tokugi/taiha
 const KNOWN_NO_TOKUGI_OR_TAIHA = [
-  '［温泉］ブダ城', '［お月見］小牧山城', '大華の母たる者 徐華', '常盤台中学', '城塞都市アビラ'
+  '［温泉］ブダ城', '［お月見］小牧山城', '大華の母たる者 徐華', '常盤台中学', '城塞都市アビラ', '［温泉］大多喜城'
 ].sort();
 const actualNoTokugiOrTaiha = SCRE_DATA.filter(c => !c.tokugiUrl || !c.taihaUrl).map(c => c.name).sort();
-recordTest('DT-10', '特技/大破絵なし城娘が既知5体と一致',
-  actualNoTokugiOrTaiha.length === 5 && actualNoTokugiOrTaiha.every((n, i) => n === KNOWN_NO_TOKUGI_OR_TAIHA[i]),
+recordTest('DT-10', '特技/大破絵なし城娘が既知6体と一致',
+  actualNoTokugiOrTaiha.length === 6 && actualNoTokugiOrTaiha.every((n, i) => n === KNOWN_NO_TOKUGI_OR_TAIHA[i]),
   actualNoTokugiOrTaiha.join(', '), KNOWN_NO_TOKUGI_OR_TAIHA.join(', '));
 
 // DT-11: 24 castles without ruby
@@ -526,13 +526,13 @@ recordTest('UT-08', 'calcPercentile 境界値(同値・1件・空配列)NaN回�
 // -------------------------------------------------------------
 console.log('\n[SECTION 15] Build Data Reproducibility (BD-01 ~ BD-04)...');
 
-// BD-01: 再生成の安定性 (城娘件数1,165件、主要フィールド維持)
-const bd01Pass = SCRE_DATA.length === 1165 &&
+// BD-01: 再生成の安定性 (城娘件数1,169件、主要フィールド維持)
+const bd01Pass = SCRE_DATA.length === 1169 &&
   SCRE_DATA.every(c => c.id && c.name && c.rarity && c.rangeKind && c.weapon);
-recordTest('BD-01', '再生成の安定性(城娘件数1,165件・主要フィールド維持)',
+recordTest('BD-01', '再生成の安定性(城娘件数1,169件・主要フィールド維持)',
   bd01Pass,
   `total=${SCRE_DATA.length}, allValidFields=${bd01Pass}`,
-  'total=1165, allValidFields=true');
+  'total=1169, allValidFields=true');
 
 // BD-02: フィールド欠落の検出 (illustUrl 等の主要フィールドが空になる城娘が0件)
 const missingIllustCastles = SCRE_DATA.filter(c => !c.illustUrl && !c.illustFile).map(c => c.name);
