@@ -256,7 +256,7 @@ async function runBrowserTests() {
       `provAtk=${statsProv.atk}, recAtk=${statsRec.atk}`,
       'provAtk=400, recAtk=600');
 
-    // CB-10: 地形一致 (一致1.25倍、巨大化コスト0.65倍)
+    // CB-10: 地形一致 (全地形1.3倍、巨大化コスト15%軽減)
     const mockPlainCastle = {
       id: 'mock_plain', name: 'モック平', cost: 10, rangeKind: '近', weapon: '刀',
       attributes: ['平'],
@@ -267,10 +267,12 @@ async function runBrowserTests() {
     const resCB10_yes = window.calculateBuffs([{ id: 'mock_plain', strategyOn: false }], '平');
     const atkNo = resCB10_no.perCastle['mock_plain'].calculatedStats.atk;
     const atkYes = resCB10_yes.perCastle['mock_plain'].calculatedStats.atk;
-    test('CB-10', '地形一致(ステータス1.25倍・巨大化コスト軽減)',
-      atkNo === 100 && atkYes === 125 && resCB10_yes.matchCount === 1,
-      `atkNo=${atkNo}, atkYes=${atkYes}, matchCount=${resCB10_yes.matchCount}`,
-      'atkNo=100, atkYes=125, matchCount=1');
+    const giantCostNo = resCB10_no.perCastle['mock_plain'].calculatedStats.actualGiantCost;
+    const giantCostYes = resCB10_yes.perCastle['mock_plain'].calculatedStats.actualGiantCost;
+    test('CB-10', '地形一致(ステータス1.3倍・巨大化コスト15%軽減)',
+      atkNo === 100 && atkYes === 130 && resCB10_yes.matchCount === 1 && giantCostNo === 118 && giantCostYes === 99,
+      `atkNo=${atkNo}, atkYes=${atkYes}, giantCostNo=${giantCostNo}, giantCostYes=${giantCostYes}, matchCount=${resCB10_yes.matchCount}`,
+      'atkNo=100, atkYes=130, giantCostNo=118, giantCostYes=99, matchCount=1');
 
     // CB-11: 防御無視 (defIgnore) 上限100キャップ
     const mockIgnore1 = {

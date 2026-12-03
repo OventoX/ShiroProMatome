@@ -102,6 +102,7 @@
       atkSpeed: 0,
       gapShorten: 0,
       inRangeAtk: 0,
+      defIgnorePct: 0,
       hits: 1,
       targets: 1,
       hasUnmodeled: false,
@@ -168,6 +169,13 @@
     if (m7) {
       result.gapShorten = parseInt(m7[1], 10);
       working = working.replace(m7[0], "");
+    }
+
+    // 7b. 防御無視 X%
+    const mDefIgn = working.match(/敵の防御(?:力)?を?(\d+)%無視|防御(?:力)?を?(\d+)%無視/);
+    if (mDefIgn) {
+      result.defIgnorePct = parseInt(mDefIgn[1] || mDefIgn[2], 10);
+      working = working.replace(mDefIgn[0], "");
     }
 
     // 8. 連撃・複数対象
@@ -420,7 +428,8 @@
       cost: 0,
       stratInit: 0,
       redeploy: 0,
-      inRangeAtk: 0
+      inRangeAtk: 0,
+      weaponDefIgnorePct: 0
     };
     if (!castle) return res;
 
@@ -448,6 +457,7 @@
       res.atkSpeed += res.weaponParsed.atkSpeed || 0;
       res.gapShorten += res.weaponParsed.gapShorten || 0;
       res.inRangeAtk += res.weaponParsed.inRangeAtk || 0;
+      res.weaponDefIgnorePct = res.weaponParsed.defIgnorePct || 0;
     }
 
     // 2. 施設 (最大3枠)
@@ -1441,6 +1451,55 @@
            /被攻撃時/.test(cond);
   }
 
+  // 第79弾: 実ゲーム検証仕様に基づく共通計算ヘルパー群
+  function getTerrainStatMultiplier(castle, targetTerrain) {
+    if (!castle) return 1.0;
+    const isTerrainMatch = Boolean(targetTerrain && castle.attributes && castle.attributes.includes(targetTerrain));
+    if (isTerrainMatch) return 1.3;
+    const isNullAttr = Boolean((castle.attributes && castle.attributes.includes("無")) || castle.castleType === "無");
+    if (isNullAttr) return 1.15;
+    return 1.0;
+  }
+
+  function getGiantizeEquipMultipliers(castle, giantStep = 5) {
+    const step = Math.max(0, Math.min(5, typeof giantStep === "number" ? giantStep : 5));
+    const isMulti = Array.isArray(castle?.attributes) && castle.attributes.length >= 2;
+    if (isMulti) {
+      return {
+        hp: 1 + 0.20 * step,
+        atk: 1 + 0.16 * step,
+        def: 1 + 0.20 * step,
+        range: 1 + 0.16 * step
+      };
+    }
+    return {
+      hp: 1 + 0.22 * step,
+      atk: 1 + 0.18 * step,
+      def: 1 + 0.22 * step,
+      range: 1 + 0.16 * step
+    };
+  }
+
+  function computeGiantizeStepCosts(baseDeployCost, isTerrainMatch) {
+    const ratios = [1.5, 1.7, 1.9, 2.2, 3.5];
+    return ratios.map(r => {
+      const raw = Math.floor(baseDeployCost * r + 1e-9);
+      return isTerrainMatch ? Math.floor(raw * 85 / 100) : raw;
+    });
+  }
+
+  function applyEnemyDefDebuff(targetDef, enemyDefDownBucket) {
+    const owned = enemyDefDownBucket?.ownedMax || 0;
+    const normal = enemyDefDownBucket?.max || 0;
+    const afterOwned = Math.floor(targetDef * (100 - owned) / 100 + 1e-9);
+    return Math.max(0, Math.floor(afterOwned * (100 - normal) / 100 + 1e-9));
+  }
+
+  window.getTerrainStatMultiplier = getTerrainStatMultiplier;
+  window.getGiantizeEquipMultipliers = getGiantizeEquipMultipliers;
+  window.computeGiantizeStepCosts = computeGiantizeStepCosts;
+  window.applyEnemyDefDebuff = applyEnemyDefDebuff;
+
   function calculateBuffs(targetParty = party, targetTerrain = currentTerrain, options = {}) {
     const rawParty = Array.isArray(targetParty) ? targetParty : [];
     const seenIds = new Set();
@@ -1456,12 +1515,12 @@
 
     const perCastle = {};
     const enemyDebuffs = {
-      enemyDefDown: { max: 0, sources: [] },
-      enemyAtkDown: { max: 0, sources: [] },
-      enemySlow: { max: 0, sources: [] },
-      enemyDmgTakenUp: { max: 0, sources: [] },
-      enemyAtkSpeedDown: { max: 0, sources: [] },
-      enemyGapExtend: { max: 0, sources: [] }
+      enemyDefDown: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] },
+      enemyAtkDown: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] },
+      enemySlow: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] },
+      enemyDmgTakenUp: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] },
+      enemyAtkSpeedDown: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] },
+      enemyGapExtend: { max: 0, ownedMax: 0, effectiveMax: 0, sources: [] }
     };
 
     activePartyMembers.forEach(({ slot, castle }) => {
@@ -1469,20 +1528,21 @@
         castle,
         slot,
         buffs: {
-          atkPercent: { max: 0, stackSum: 0, sources: [] },
+          atkPercent: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
           atkFlat: { sum: 0, items: [] },
-          defPercent: { max: 0, stackSum: 0, sources: [] },
+          equipInRangeAtk: { sum: 0, items: [] },
+          defPercent: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
           defFlat: { sum: 0, items: [] },
-          rangePercent: { max: 0, stackSum: 0, sources: [] },
+          rangePercent: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
           rangeFlat: { sum: 0, items: [] },
-          hpPercent: { max: 0, stackSum: 0, sources: [] },
+          hpPercent: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
           hpFlat: { sum: 0, items: [] },
           recoveryFlat: { sum: 0, items: [] },
-          dmgDealt: { max: 0, stackSum: 0, sources: [] },
-          dmgDealtTarget: { max: 0, stackSum: 0, sources: [] },
-          dmgTakenDown: { max: 0, stackSum: 0, sources: [] },
-          atkSpeed: { max: 0, stackSum: 0, sources: [] },
-          gapShorten: { max: 0, stackSum: 0, sources: [] },
+          dmgDealt: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
+          dmgDealtTarget: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
+          dmgTakenDown: { max: 0, stackSum: 0, ownedMax: 0, sources: [] },
+          atkSpeed: { max: 0, stackSum: 0, ownedMax: 0, equipSpeed: 0, effectivePct: 0, sources: [] },
+          gapShorten: { max: 0, stackSum: 0, ownedMax: 0, equipGap: 0, effectivePct: 0, sources: [] },
           defIgnore: [],
           shares: [] // array of { stat, shareSource, value, raw, shareVal }
         },
@@ -1560,7 +1620,12 @@
               }
             }
           } else if (effect.stat === "defIgnore") {
-            b.defIgnore.push(effect.raw);
+            b.defIgnore.push({
+              from: effect.from,
+              type: effect.type,
+              val: effect.value,
+              raw: effect.raw
+            });
           }
         });
       });
@@ -1569,7 +1634,7 @@
     // Prompt 50: 所持特技（所持バフ）の適用
     const activeOwnedSkills = getActiveOwnedSkills(options.ownedIds, options.simulateAllOwned, options.useOwnedSkills);
 
-    // 1) 敵弱化（所持特技: 全ての敵対象、編成外でも発動、同種は最大値のみ）
+    // 1) 敵弱化（所持特技: 全ての敵対象、編成外でも発動、同種は最大値のみ、通常デバフとは乗算重複）
     activeOwnedSkills.forEach(eff => {
       let debKey = null;
       if (eff.category === "enemyDef") debKey = "enemyDefDown";
@@ -1587,13 +1652,13 @@
           category: eff.category,
           target: eff.target
         });
-        if (eff.value > enemyDebuffs[debKey].max) {
-          enemyDebuffs[debKey].max = eff.value;
+        if (eff.value > enemyDebuffs[debKey].ownedMax) {
+          enemyDebuffs[debKey].ownedMax = eff.value;
         }
       }
     });
 
-    // 2) 城娘能力アップ（所持特技: 対象一致の城娘に適用、同種効果はカテゴリ単位で最大値のみ加算：wiki検証済みルール）
+    // 2) 城娘能力アップ（所持特技: 対象一致の城娘に適用、同種効果はカテゴリ単位で最大値のみ・通常割合バフとは乗算重複：wiki検証済みルール）
     // 【所持特技の重複ルール・出典と解釈】
     // 出典URL: https://scre.swiki.jp/index.php?所持特技
     // 該当文言: 「複数の城娘で同種の効果がある場合は一番効果の高いもののみ適用される。」
@@ -1621,14 +1686,14 @@
         if (bucket) {
           const sorted = effList.slice().sort((a, b) => b.value - a.value);
           const maxEff = sorted[0];
-          bucket.stackSum += maxEff.value;
+          bucket.ownedMax = maxEff.value;
           sorted.forEach((eff, idx) => {
             const isApplied = (idx === 0);
             bucket.sources.push({
               from: eff.from,
               type: "所持特技",
               val: eff.value,
-              stackable: isApplied,
+              stackable: false,
               applied: isApplied,
               conflictReason: isApplied ? null : "所持特技の同種効果競合 (最大値優先)",
               raw: eff.text,
@@ -1681,9 +1746,9 @@
             s.conflictReason = "同種バフと重なりのため未適用 (最大値優先)";
           }
         });
-        // 第58弾: 条件未適用分を除外して stackSum と max を同期
-        bucket.stackSum = bucket.sources.filter(s => s.applied && s.stackable).reduce((sum, s) => sum + s.val, 0);
-        const appliedNonStack = bucket.sources.filter(s => s.applied && !s.stackable);
+        // 第58弾: 条件未適用分を除外して stackSum と max を同期（所持特技・装備は別枠で管理）
+        bucket.stackSum = bucket.sources.filter(s => s.applied && s.stackable && s.type !== "所持特技" && s.type !== "装備").reduce((sum, s) => sum + s.val, 0);
+        const appliedNonStack = bucket.sources.filter(s => s.applied && !s.stackable && s.type !== "所持特技" && s.type !== "装備");
         bucket.max = appliedNonStack.length > 0 ? Math.max(...appliedNonStack.map(s => s.val)) : 0;
       });
       // Flat buffs and shares always stack
@@ -1697,33 +1762,45 @@
       }
     }
 
-    // Evaluate enemy debuff conflicts
+    // Evaluate enemy debuff conflicts (通常デバフと所持デバフは別系統で乗算重複)
     for (const debKey in enemyDebuffs) {
       const deb = enemyDebuffs[debKey];
       let maxApplied = false;
+      let ownedApplied = false;
       deb.sources.forEach(s => {
-        if (deb.max > 0 && s.val === deb.max && !maxApplied) {
-          s.applied = true;
-          maxApplied = true;
+        if (s.type === "所持特技") {
+          if (deb.ownedMax > 0 && s.val === deb.ownedMax && !ownedApplied) {
+            s.applied = true;
+            ownedApplied = true;
+          } else {
+            s.applied = false;
+            s.conflictReason = "所持特技の同種効果競合 (最大値優先)";
+          }
         } else {
-          s.applied = false;
-          s.conflictReason = "同種バフと重なりのため未適用 (最大値優先)";
+          if (deb.max > 0 && s.val === deb.max && !maxApplied) {
+            s.applied = true;
+            maxApplied = true;
+          } else {
+            s.applied = false;
+            s.conflictReason = "同種バフと重なりのため未適用 (最大値優先)";
+          }
         }
       });
+      deb.effectiveMax = Math.round((1 - (1 - (deb.max || 0) / 100) * (1 - (deb.ownedMax || 0) / 100)) * 1000) / 10;
     }
 
-    // 第55弾: 装備（武器・施設）の効果適用（武器の射程内バフ、攻速・隙短縮バフ）
+    // 第55弾 & 第79弾: 装備（武器・施設）の効果適用（区分Aの射程内攻撃バフ、攻速・隙短縮バフ）
     activePartyMembers.forEach(({ slot, castle }) => {
       const equip = calculateEquipmentStats(slot, castle);
       const data = perCastle[castle.id];
       const b = data.buffs;
 
-      // 1) 自身の武器の射程内味方攻撃バフ (inRangeAtk) -> 全味方（自身含む）に固定値加算
+      // 1) 自身の武器の射程内味方攻撃バフ (inRangeAtk) -> 全味方（自身含む）の区分A(equipInRangeAtk)へ加算
       if (equip.inRangeAtk > 0 && equip.weapon) {
         activePartyMembers.forEach(({ castle: targetCastle }) => {
           const tb = perCastle[targetCastle.id].buffs;
-          tb.atkFlat.sum += equip.inRangeAtk;
-          tb.atkFlat.items.push({
+          tb.equipInRangeAtk.sum += equip.inRangeAtk;
+          tb.equipInRangeAtk.items.push({
             from: castle.name,
             type: "武器",
             val: equip.inRangeAtk,
@@ -1733,74 +1810,114 @@
         });
       }
 
-      // 2) 装備による攻撃速度上昇・隙短縮（特技・計略と累積加算）
+      // 2) 装備による攻撃速度上昇・隙短縮（特技・計略とは別枠管理：速度は加算、隙短縮は乗算）
       if (equip.atkSpeed > 0) {
-        b.atkSpeed.stackSum += equip.atkSpeed;
+        b.atkSpeed.equipSpeed += equip.atkSpeed;
         b.atkSpeed.sources.push({
           from: castle.name,
           type: "装備",
           val: equip.atkSpeed,
-          stackable: true,
+          stackable: false,
           isSelf: true,
           applied: true,
           raw: `装備: 攻撃速度+${equip.atkSpeed}%`
         });
       }
       if (equip.gapShorten > 0) {
-        b.gapShorten.stackSum += equip.gapShorten;
+        b.gapShorten.equipGap += equip.gapShorten;
         b.gapShorten.sources.push({
           from: castle.name,
           type: "装備",
           val: equip.gapShorten,
-          stackable: true,
+          stackable: false,
           isSelf: true,
           applied: true,
           raw: `装備: 隙短縮+${equip.gapShorten}%`
         });
       }
+
+      // 各割合バフの実効値（表示・参照用）を算出
+      ["atkPercent", "defPercent", "rangePercent", "hpPercent"].forEach(k => {
+        const bk = b[k];
+        if (bk && bk.ownedMax > 0) {
+          const normSum = (bk.max || 0) + (bk.stackSum || 0);
+          bk.effectivePct = Math.round(((1 + bk.ownedMax / 100) * (1 + normSum / 100) - 1) * 1000) / 10;
+        }
+      });
+      b.atkSpeed.effectivePct = (b.atkSpeed.max || 0) + (b.atkSpeed.stackSum || 0) + (b.atkSpeed.ownedMax || 0) + (b.atkSpeed.equipSpeed || 0);
+      const skillGap = Math.min(99, (b.gapShorten.max || 0) + (b.gapShorten.stackSum || 0));
+      const ownedGap = Math.min(99, b.gapShorten.ownedMax || 0);
+      const equipGap = Math.min(99, b.gapShorten.equipGap || 0);
+      b.gapShorten.effectivePct = Math.round((1 - (1 - skillGap / 100) * (1 - ownedGap / 100) * (1 - equipGap / 100)) * 1000) / 10;
     });
 
-    // 2nd Pass: Calculate dynamic effective values (Real Stat = (Base * TerrainMult + Equip) * (1 + Perc/100) + Flat + Shares)
+    // 2nd Pass (2A): Calculate pre-share effective values (区分A: (基礎*地形 + 装備*巨大化) -> 所持 -> 通常割合 + 固定値)
     activePartyMembers.forEach(({ slot, castle }) => {
       const data = perCastle[castle.id];
       const b = data.buffs;
-      const base = getCastleBaseStatsForGiant(castle, slot?.giantStep ?? 5);
+      const giantStep = slot?.giantStep ?? 5;
+      const base = getCastleBaseStatsForGiant(castle, giantStep);
+      const giantMult = getGiantizeEquipMultipliers(castle, giantStep);
       const equip = calculateEquipmentStats(slot, castle);
       data.equipment = equip;
 
-      const atkPerc = (b.atkPercent.max + b.atkPercent.stackSum) / 100;
-      const defPerc = (b.defPercent.max + b.defPercent.stackSum) / 100;
-      const rangePerc = (b.rangePercent.max + b.rangePercent.stackSum) / 100;
-      const hpPerc = (b.hpPercent.max + b.hpPercent.stackSum) / 100;
+      const isTerrainMatch = Boolean(targetTerrain && castle.attributes && castle.attributes.includes(targetTerrain));
+      const terrainMult = getTerrainStatMultiplier(castle, targetTerrain);
 
-      // Share bonuses (from鼓舞 etc.)
+      const totalEquipAtk = equip.atk + (b.equipInRangeAtk?.sum || 0);
+      const preAtk = Math.floor(base.atk * terrainMult + 1e-9) + Math.floor(totalEquipAtk * giantMult.atk + 1e-9);
+      const preDef = Math.floor(base.def * terrainMult + 1e-9) + Math.floor(equip.def * giantMult.def + 1e-9);
+      const preHp = Math.floor(base.hp * terrainMult + 1e-9) + Math.floor(equip.hp * giantMult.hp + 1e-9);
+      const preRange = base.range + Math.floor(equip.range * giantMult.range + 1e-9);
+
+      const calcPreShare = (preVal, bucket, flatSum) => {
+        const afterOwned = bucket.ownedMax > 0 ? Math.floor(preVal * (100 + bucket.ownedMax) / 100 + 1e-9) : preVal;
+        const normalPerc = (bucket.max + bucket.stackSum) / 100;
+        return Math.floor(afterOwned * (1 + normalPerc) + 1e-9) + flatSum;
+      };
+
+      const preShareAtk = calcPreShare(preAtk, b.atkPercent, b.atkFlat.sum);
+      const preShareDef = calcPreShare(preDef, b.defPercent, b.defFlat.sum);
+      const preShareRange = calcPreShare(preRange, b.rangePercent, b.rangeFlat.sum);
+      const preShareHp = calcPreShare(preHp, b.hpPercent, b.hpFlat.sum);
+
+      data.preShareStats = {
+        atk: preShareAtk,
+        def: preShareDef,
+        range: preShareRange,
+        hp: preShareHp,
+        isTerrainMatch,
+        terrainMult,
+        base
+      };
+    });
+
+    // 2nd Pass (2B): Apply Share bonuses (鼓舞: バフ・装備適用後の供与者能力値を参照) and finalize stats
+    activePartyMembers.forEach(({ slot, castle }) => {
+      const data = perCastle[castle.id];
+      const b = data.buffs;
+      const equip = data.equipment;
+      const pre = data.preShareStats;
+      const base = pre.base;
+      const isTerrainMatch = pre.isTerrainMatch;
+
       let shareAtk = 0;
       let shareDef = 0;
       let shareRange = 0;
       b.shares.forEach(sh => {
-        const prov = getCastleById(sh.shareSource);
-        if (prov) {
-          const provBase = getCastleBaseStatsForGiant(prov, 5);
-          if (sh.stat === "shareAtk") shareAtk += Math.floor(provBase.atk * (sh.value / 100));
-          if (sh.stat === "shareDef") shareDef += Math.floor(provBase.def * (sh.value / 100));
-          if (sh.stat === "shareRange") shareRange += Math.floor(provBase.range * (sh.value / 100));
+        const provData = perCastle[sh.shareSource];
+        const provStats = provData?.preShareStats || getCastleBaseStatsForGiant(getCastleById(sh.shareSource), 5);
+        if (provStats) {
+          if (sh.stat === "shareAtk") shareAtk += Math.floor(provStats.atk * (sh.value / 100));
+          if (sh.stat === "shareDef") shareDef += Math.floor(provStats.def * (sh.value / 100));
+          if (sh.stat === "shareRange") shareRange += Math.floor(provStats.range * (sh.value / 100));
         }
       });
 
-      // Terrain matching check (通常地形は1.25倍、地獄地形は1.3倍)
-      const isTerrainMatch = Boolean(targetTerrain && castle.attributes && castle.attributes.includes(targetTerrain));
-      const terrainMult = isTerrainMatch ? (targetTerrain === "地獄" ? 1.3 : 1.25) : 1.0;
-
-      // 検証wiki準拠: 区分A = Math.floor(基礎ステータス * 地形倍率) + 装備補正
-      const preAtk = Math.floor(base.atk * terrainMult) + equip.atk;
-      const preDef = Math.floor(base.def * terrainMult) + equip.def;
-      const preHp = Math.floor(base.hp * terrainMult) + equip.hp;
-      const preRange = base.range + equip.range;
-
-      const effectiveAtk = Math.floor(preAtk * (1 + atkPerc) + b.atkFlat.sum + shareAtk);
-      const effectiveDef = Math.floor(preDef * (1 + defPerc) + b.defFlat.sum + shareDef);
-      const effectiveRange = Math.floor(preRange * (1 + rangePerc) + b.rangeFlat.sum + shareRange);
-      const effectiveHp = Math.floor(preHp * (1 + hpPerc) + b.hpFlat.sum);
+      const effectiveAtk = pre.atk + shareAtk;
+      const effectiveDef = pre.def + shareDef;
+      const effectiveRange = pre.range + shareRange;
+      const effectiveHp = pre.hp;
 
       // Single hit damage estimation: Atk * (与えるダメージ倍率の積) * (1 + 与ダメージ%) (Prompt 13)
       const dmgDealtPerc = (b.dmgDealt.max + b.dmgDealt.stackSum) / 100;
@@ -1809,16 +1926,18 @@
       b.dmgDealtTarget.multProduct = dmgTargetMult;
       const singleHitEstimate = Math.floor(effectiveAtk * dmgTargetMult * (1 + dmgDealtPerc));
 
-      // Cost calculation (第57弾修正1: 施設の配気効果 facilityCost を反映)
+      // Cost calculation (第57弾 & 第79弾: 地形一致15%軽減と段階別係数準拠)
       const baseDeployCost = castle.cost || 10;
       const deployCost = Math.max(1, baseDeployCost + (equip.facilityCost || 0));
-      let giantCost = 100;
-      if (castle.statsDetail && castle.statsDetail.giant5 && castle.statsDetail.giant5.cost) {
-        giantCost = Math.max(deployCost, (parseInt(castle.statsDetail.giant5.cost, 10) || (baseDeployCost * 8)) + (equip.facilityCost || 0));
-      } else {
-        giantCost = deployCost * 8;
+      const stepCosts = computeGiantizeStepCosts(baseDeployCost, isTerrainMatch);
+      const stepCostTotal = stepCosts.reduce((sum, v) => sum + v, 0);
+      let actualGiantCost = deployCost + stepCostTotal;
+      if (!isTerrainMatch && castle.statsDetail && castle.statsDetail.giant5 && castle.statsDetail.giant5.cost) {
+        const parsedG5 = parseInt(castle.statsDetail.giant5.cost, 10);
+        if (!isNaN(parsedG5) && parsedG5 > 0) {
+          actualGiantCost = Math.max(deployCost, parsedG5 + (equip.facilityCost || 0));
+        }
       }
-      const actualGiantCost = isTerrainMatch ? Math.round(deployCost + (giantCost - deployCost) * 0.65) : giantCost;
 
       // 初回計略タイミング (第57弾修正1: 施設の初計効果 facilityStratInit を反映)
       let initialStratCooldown = null;
@@ -2056,8 +2175,8 @@
           }
           const calc = calcResult && calcResult.perCastle[castle.id] ? calcResult.perCastle[castle.id].calculatedStats : null;
           const attrStr = castle.subType || castle.castleType;
-          const terrainStatMultText = (typeof currentTerrain !== 'undefined' && currentTerrain === '地獄') ? '1.3倍' : '1.25倍';
-          const matchBadge = (calc && calc.isTerrainMatch) ? `<span class="badge" style="background:#2c6f4f;color:#fff;font-size:9.5px;padding:1px 4px;margin-left:3px;" title="出撃地形一致: 巨大化消費気35%減＆合戦ステータス${terrainStatMultText}">✓一致</span>` : '';
+          const terrainStatMultText = '1.3倍';
+          const matchBadge = (calc && calc.isTerrainMatch) ? `<span class="badge" style="background:#2c6f4f;color:#fff;font-size:9.5px;padding:1px 4px;margin-left:3px;" title="出撃地形一致: 巨大化消費気15%減＆合戦ステータス${terrainStatMultText}">✓一致</span>` : '';
           const wf = (typeof SCRE_WEAPON_FRAMES !== "undefined" && SCRE_WEAPON_FRAMES[castle.weapon]);
           const isBuffWeapon = Boolean(wf && wf.type === "buff");
           if (calc) {
@@ -2390,7 +2509,7 @@
       </table>
       ${kiSupportHtml}
       <div style="font-size:10px; color:#888; margin-top:5px; line-height:1.3;">
-        ※ 巨大化気は地形一致時0.65倍の近似計算です（巨大化シミュレータと連動）。
+        ※ 巨大化気は地形一致時15%軽減（×0.85）・段階別係数で計算しています（巨大化シミュレータと連動）。
       </div>
     `;
   }
@@ -2418,13 +2537,14 @@
       const isTargetDmg = label.includes("与えるダメ") || bucket.multProduct !== undefined;
       const total = isTargetDmg && bucket.multProduct
         ? Math.round((bucket.multProduct - 1.0) * 100)
-        : (bucket.max + bucket.stackSum);
+        : (bucket.effectivePct !== undefined ? bucket.effectivePct : (bucket.max + bucket.stackSum));
       if (total <= 0 && (!bucket.sources || bucket.sources.length === 0)) return "";
       const count = (bucket.sources || []).length;
       const isMixed = bucket.max > 0 && bucket.stackSum > 0;
+      const hasMultiLayer = (bucket.ownedMax > 0 && (bucket.max > 0 || bucket.stackSum > 0 || bucket.equipGap > 0)) || (bucket.equipGap > 0 && (bucket.max > 0 || bucket.stackSum > 0));
       const modeText = isTargetDmg
         ? `乗算適用 (${count}件)`
-        : (isMixed ? `最大値+加算 (${count}件)` : (bucket.stackSum > 0 ? `加算合計 (${count}件)` : `最大値採用 (${count}件)`));
+        : (hasMultiLayer ? `乗算適用 (${count}件)` : (isMixed ? `最大値+加算 (${count}件)` : (bucket.stackSum > 0 ? `加算合計 (${count}件)` : `最大値採用 (${count}件)`)));
       const bdId = `bd-${uid}-${++breakdownCounter}`;
 
       const itemsHtml = (bucket.sources || []).map(s => {
@@ -2436,19 +2556,23 @@
           tag = `<span class="buff-tag" style="background:#27ae60; color:#fff;">[乗算]</span>`;
           style = "color:var(--buff-color); font-weight:bold;";
           nameHtml = `<strong>${s.from}</strong>`;
-        } else if (s.stackable) {
-          tag = `<span class="buff-tag">[加算]</span>`;
-          style = "color:var(--buff-color); font-weight:bold;";
-          nameHtml = `<strong>${s.from}</strong>`;
-        } else if (s.applied !== false) {
-          tag = `<span class="buff-tag">[最大値適用]</span>`;
-          style = "color:var(--buff-color); font-weight:bold;";
-          nameHtml = `<strong>${s.from}</strong>`;
-        } else {
+        } else if (s.applied === false) {
           tag = `<span class="buff-tag-unapplied" title="同種バフと重なりのため未適用 (最大値優先)">[未適用]</span>`;
           style = "color:var(--text-muted);";
           const tooltip = s.conflictReason || "同種バフと重なりのため未適用 (最大値優先)";
           nameHtml = `<span class="buff-source-unapplied" title="${tooltip}"><s>${s.from}</s></span>`;
+        } else if (s.type === "所持特技" || (s.type === "装備" && label === "隙短縮")) {
+          tag = `<span class="buff-tag" style="background:#27ae60; color:#fff;">[乗算]</span>`;
+          style = "color:var(--buff-color); font-weight:bold;";
+          nameHtml = `<strong>${s.from}</strong>`;
+        } else if (s.stackable || s.type === "装備") {
+          tag = `<span class="buff-tag">[加算]</span>`;
+          style = "color:var(--buff-color); font-weight:bold;";
+          nameHtml = `<strong>${s.from}</strong>`;
+        } else {
+          tag = `<span class="buff-tag">[最大値適用]</span>`;
+          style = "color:var(--buff-color); font-weight:bold;";
+          nameHtml = `<strong>${s.from}</strong>`;
         }
         return `<div style="margin-bottom:2px;"><span style="${style}">${tag} +${s.val}%</span>: ${condBadge}${nameHtml} [${s.type}] <span style="color:#666;">(${s.raw})</span></div>`;
       }).join("");
@@ -2512,39 +2636,58 @@
       `;
     }
 
-    function renderDefIgnoreRow(defIgnore, uid) {
-      if (!defIgnore || defIgnore.length === 0) return "";
+    function renderDefIgnoreRow(defIgnore, uid, castle, slot, equip) {
+      const checkInfo = castle ? checkDefenseIgnore(castle, { defIgnore: defIgnore || [] }, { giantStep: slot?.giantStep ?? 5, weaponDefIgnorePct: equip?.weaponDefIgnorePct || 0 }) : null;
+      const hasEntries = defIgnore && defIgnore.length > 0;
+      const extraPct = checkInfo ? (checkInfo.weaponTraitIgnorePct + checkInfo.weaponIgnorePct) : 0;
+      if (!hasEntries && extraPct <= 0) return "";
       const bdId = `bd-${uid}-${++breakdownCounter}`;
-      const itemsHtml = defIgnore.map(raw => {
+      const itemsHtml = (defIgnore || []).map(raw => {
         const text = typeof raw === "string" ? raw : (raw.raw || `${raw.from || ''}: ${raw.name || ''}`);
-        return `<div style="margin-bottom:2px;"><span style="color:var(--buff-color); font-weight:bold;">[防御無視]</span> <span style="color:#666;">${text}</span></div>`;
+        const badge = (raw && typeof raw === "object" && raw.type === "所持特技" && raw.val) ? `[防御無視+${raw.val}%]` : "[防御無視]";
+        return `<div style="margin-bottom:2px;"><span style="color:var(--buff-color); font-weight:bold;">${badge}</span> <span style="color:#666;">${text}</span></div>`;
       }).join("");
+      const traitHtml = (checkInfo && checkInfo.weaponTraitIgnorePct > 0)
+        ? `<div style="margin-bottom:2px;"><span style="color:var(--buff-color); font-weight:bold;">[武器種特性]</span> <span style="color:#666;">鎌（防御無視${checkInfo.weaponTraitIgnorePct}%）</span></div>`
+        : "";
+      const weaponHtml = (checkInfo && checkInfo.weaponIgnorePct > 0)
+        ? `<div style="margin-bottom:2px;"><span style="color:var(--buff-color); font-weight:bold;">[武器]</span> <span style="color:#666;">防御無視${checkInfo.weaponIgnorePct}%</span></div>`
+        : "";
+
+      const pct = checkInfo ? checkInfo.ignorePercent : 100;
+      const valText = pct >= 100 ? "100% (完全無視)" : `${pct}% (部分無視)`;
+      const count = (defIgnore ? defIgnore.length : 0) + (checkInfo && checkInfo.weaponTraitIgnorePct > 0 ? 1 : 0) + (checkInfo && checkInfo.weaponIgnorePct > 0 ? 1 : 0);
 
       return `
         <div class="buff-row">
           <span class="buff-label">防御無視</span>
-          <span class="buff-val-pos">発動中</span>
-          <span class="buff-desc">効果適用中 (${defIgnore.length}件)</span>
+          <span class="buff-val-pos">${valText}</span>
+          <span class="buff-desc">効果適用中 (${count}件)</span>
           <span class="breakdown-toggle" onclick="document.getElementById('${bdId}').classList.toggle('open')">内訳▾</span>
         </div>
         <div class="breakdown-list" id="${bdId}">
-          ${itemsHtml}
+          ${traitHtml}${weaponHtml}${itemsHtml}
         </div>
       `;
     }
 
     function renderDebuffRow(label, bucket, uid, sign = "-") {
       if (!bucket) return "";
-      if (bucket.max <= 0 && (!bucket.sources || bucket.sources.length === 0)) return "";
+      const displayVal = bucket.effectiveMax !== undefined ? bucket.effectiveMax : bucket.max;
+      if (displayVal <= 0 && (!bucket.sources || bucket.sources.length === 0)) return "";
       const count = (bucket.sources || []).length;
       const bdId = `bd-${uid}-${++breakdownCounter}`;
+      const isMultiLayer = bucket.max > 0 && bucket.ownedMax > 0;
+      const descText = isMultiLayer ? `乗算重複 (${count}件)` : `最大値採用 (${count}件)`;
 
       const itemsHtml = (bucket.sources || []).map(s => {
         let tag = "";
         let style = "";
         let nameHtml = "";
         if (s.applied !== false) {
-          tag = `<span class="buff-tag">[最大値適用]</span>`;
+          tag = s.type === "所持特技"
+            ? `<span class="buff-tag" style="background:#27ae60; color:#fff;">[所持乗算]</span>`
+            : `<span class="buff-tag">[最大値適用]</span>`;
           style = "color:var(--debuff-color); font-weight:bold;";
           nameHtml = `<strong>${s.from}</strong>`;
         } else {
@@ -2559,8 +2702,8 @@
       return `
         <div class="buff-row">
           <span class="buff-label">${label}</span>
-          <span class="buff-val-neg">${sign}${bucket.max}%</span>
-          <span class="buff-desc">最大値採用 (${count}件)</span>
+          <span class="buff-val-neg">${sign}${displayVal}%</span>
+          <span class="buff-desc">${descText}</span>
           <span class="breakdown-toggle" onclick="document.getElementById('${bdId}').classList.toggle('open')">内訳▾</span>
         </div>
         <div class="breakdown-list" id="${bdId}">
@@ -2581,9 +2724,10 @@
       let rowsHtml = "";
       const uid = castle.id.replace(/[^a-zA-Z0-9]/g, '') || `c${Math.random().toString(36).substr(2, 4)}`;
 
-      // 1. 攻撃(%) & 攻撃(固定値) & ステータス共有
+      // 1. 攻撃(%) & 攻撃(固定値) & 装備射程内攻撃 & ステータス共有
       rowsHtml += renderPercentRow("攻撃(%)", b.atkPercent, uid);
       rowsHtml += renderFlatRow("攻撃固定", b.atkFlat, uid);
+      rowsHtml += renderFlatRow("装備射程内攻", b.equipInRangeAtk, uid);
       rowsHtml += renderShareRow(b.shares, uid);
 
       // 2. 防御(%) & 防御(固定値)
@@ -2611,7 +2755,7 @@
 
       // 8. 被ダメ軽減 & 防御無視
       rowsHtml += renderPercentRow("被ダメ軽減", b.dmgTakenDown, uid);
-      rowsHtml += renderDefIgnoreRow(b.defIgnore, uid);
+      rowsHtml += renderDefIgnoreRow(b.defIgnore, uid, castle, slot, data.equipment);
 
       const wf = (typeof SCRE_WEAPON_FRAMES !== "undefined" && SCRE_WEAPON_FRAMES[castle.weapon]);
       const isBuffWeapon = Boolean(wf && wf.type === "buff");
@@ -2673,14 +2817,14 @@
       let isCovered = false;
 
       if (item.key.startsWith("enemy")) {
-        isCovered = enemyDebuffs[item.key] && enemyDebuffs[item.key].max > 0;
+        isCovered = enemyDebuffs[item.key] && (enemyDebuffs[item.key].max > 0 || enemyDebuffs[item.key].ownedMax > 0);
       } else {
         for (const cid in perCastle) {
           const b = perCastle[cid].buffs;
-          if (item.key === "atkFlat" && b.atkFlat.sum > 0) isCovered = true;
+          if (item.key === "atkFlat" && (b.atkFlat.sum > 0 || (b.equipInRangeAtk?.sum || 0) > 0)) isCovered = true;
           else if (item.key === "rangeFlat" && b.rangeFlat.sum > 0) isCovered = true;
           else if (item.key === "defIgnore" && b.defIgnore.length > 0) isCovered = true;
-          else if (b[item.key] && (b[item.key].max > 0 || b[item.key].stackSum > 0)) isCovered = true;
+          else if (b[item.key] && (b[item.key].max > 0 || b[item.key].stackSum > 0 || b[item.key].ownedMax > 0 || b[item.key].equipGap > 0 || b[item.key].equipSpeed > 0)) isCovered = true;
         }
       }
 
@@ -6994,8 +7138,15 @@
       const isTerrainMatch = Boolean(currentTerrain && c.attributes && c.attributes.includes(currentTerrain));
       const baseDeployCost = c.cost || 10;
       const deployCost = Math.max(1, baseDeployCost + (equip.facilityCost || 0));
-      const rawGiantCost = ((c.statsDetail && c.statsDetail.giant5 && c.statsDetail.giant5.cost) ? parseInt(c.statsDetail.giant5.cost, 10) : 60) + (equip.facilityCost || 0);
-      const giantTotal = isTerrainMatch ? Math.round(deployCost + (rawGiantCost - deployCost) * 0.65) : rawGiantCost;
+      const stepCosts = computeGiantizeStepCosts(baseDeployCost, isTerrainMatch);
+      const stepCostTotal = stepCosts.reduce((sum, v) => sum + v, 0);
+      let giantTotal = deployCost + stepCostTotal;
+      if (!isTerrainMatch && c.statsDetail && c.statsDetail.giant5 && c.statsDetail.giant5.cost) {
+        const parsedG5 = parseInt(c.statsDetail.giant5.cost, 10);
+        if (!isNaN(parsedG5) && parsedG5 > 0) {
+          giantTotal = Math.max(deployCost, parsedG5 + (equip.facilityCost || 0));
+        }
+      }
       const giantPerStep = Math.max(1, Math.round((giantTotal - deployCost) / 5));
 
       const allText = (c.skill ? c.skill.text : '') + ' ' + (c.strategy ? c.strategy.text : '');
@@ -7005,6 +7156,7 @@
         slotIdx: idx,
         castle: c,
         deployCost,
+        stepCosts,
         giantTotal,
         giantPerStep,
         isTerrainMatch,
@@ -7062,13 +7214,14 @@
 
     giantizeOrder.forEach(item => {
       for (let step = 1; step <= 5; step++) {
-        waitForKi(item.giantPerStep);
-        currentKi -= item.giantPerStep;
+        const stepCost = item.stepCosts ? item.stepCosts[step - 1] : item.giantPerStep;
+        waitForKi(stepCost);
+        currentKi -= stepCost;
         timeline.push({
           sec: currentSec,
           typeBadge: `<span class="timeline-badge-giant">巨大化 ${step}/5</span>`,
           castleName: item.castle.name,
-          costSpent: item.giantPerStep,
+          costSpent: stepCost,
           kiRemaining: Math.floor(currentKi),
           note: step === 5 ? (item.isKiProducer ? "★特技全開・気加速完了" : "最大巨大化完了") : `巨大化段階 ${step}`
         });
@@ -7154,7 +7307,7 @@
         const calc = calcResult.perCastle[castle.id]?.calculatedStats;
         const attrStr = castle.subType || castle.castleType;
         const isMatch = calc?.isTerrainMatch;
-        const matchBadge = isMatch ? `<span style="background:#2c6f4f; color:#fff; font-size:10px; font-weight:bold; padding:1px 5px; border-radius:3px;">✓一致(-35%)</span>` : '';
+        const matchBadge = isMatch ? `<span style="background:#2c6f4f; color:#fff; font-size:10px; font-weight:bold; padding:1px 5px; border-radius:3px;">✓一致(-15%)</span>` : '';
         const wf = (typeof SCRE_WEAPON_FRAMES !== "undefined" && SCRE_WEAPON_FRAMES[castle.weapon]);
         const isBuffWeapon = Boolean(wf && wf.type === "buff");
 
@@ -7209,7 +7362,7 @@
 
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px; color:#888; border-top:1px solid #e0d5c1; padding-top:8px;">
         <div>城プロRE 部隊編成＆ステータス画像出力 ｜ 全${window.SCRE_DATA?.length || 1161}体データベース対応</div>
-        <div>※ 巨大化気は地形一致時0.65倍の近似値です</div>
+        <div>※ 巨大化気は地形一致時15%軽減（×0.85）・段階別係数で計算しています</div>
       </div>
     `;
 
@@ -10261,37 +10414,79 @@ function renderChallengeUI() {
   };
   window.SCRE_WEAPON_FRAMES = SCRE_WEAPON_FRAMES;
 
-// --- Prompt 38: 防御無視・術属性判定共通関数 (統一チェッカー) ---
+// --- Prompt 38 & 第79弾: 防御無視・術属性判定共通関数 (統一チェッカー・部分無視対応) ---
 function checkDefenseIgnore(castle, buffs = {}, options = {}) {
-  if (!castle) return { isMagic: false, hasDefIgnoreSkill: false, effectiveIgnore: false };
+  if (!castle) {
+    return {
+      isMagic: false,
+      hasDefIgnoreSkill: false,
+      effectiveIgnore: false,
+      ignorePercent: 0,
+      skillIgnorePct: 0,
+      ownedIgnorePct: 0,
+      weaponTraitIgnorePct: 0,
+      weaponIgnorePct: 0
+    };
+  }
   const weapon = castle.weapon || "";
   const wf = (typeof SCRE_WEAPON_FRAMES !== "undefined" && SCRE_WEAPON_FRAMES[weapon]) || {};
+  const giantStep = (options && typeof options.giantStep === "number") ? Math.max(0, Math.min(5, options.giantStep)) : 5;
 
   // 1. 術属性武器（法術・杖・祓串・鈴）: 城プロREのゲーム仕様として常に敵防御力を無視して術ダメージを与える
   const isMagic = Boolean(wf.type === "magic" || ["法術", "杖", "祓串", "鈴"].includes(weapon));
 
-  // 2. 防御無視スキル/特技/計略（defIgnore）: 特技・計略効果により敵の防御力を無視
-  const hasDefIgnoreSkill = Boolean(
-    buffs &&
-    buffs.defIgnore &&
-    buffs.defIgnore.length > 0 &&
-    !(options && options.disabledDefIgnore)
-  );
+  // 2. 武器種特性（鎌）: 巨大化0回10% + 18%刻み（最大5回で100%）
+  const weaponTraitIgnorePct = (weapon === "鎌") ? Math.min(100, 10 + 18 * giantStep) : 0;
 
-  // 3. 防御無視耐性（immuneDefIgnore）時の処理:
-  //    - 術属性武器（法術・杖・祓串・鈴）は本来の術ダメージ属性のため、防御無視耐性下でも無視を維持
-  //    - スキル等による防御無視効果は無効化（通常の物理防御減算が適用される）
-  let effectiveIgnore = false;
-  if (options && options.immuneDefIgnore) {
-    effectiveIgnore = isMagic;
-  } else {
-    effectiveIgnore = isMagic || hasDefIgnoreSkill;
+  // 3. 武器の防御無視%
+  const weaponIgnorePct = Math.max(0, Number(options && options.weaponDefIgnorePct) || 0);
+
+  // 4. スキル/特技/計略/特殊能力 と 所持特技の防御無視
+  const disabled = Boolean(options && options.disabledDefIgnore);
+  let skillIgnorePct = 0;
+  let ownedIgnorePct = 0;
+  const entries = (buffs && Array.isArray(buffs.defIgnore)) ? buffs.defIgnore : [];
+  for (const entry of entries) {
+    if (entry && typeof entry === "object" && entry.type === "所持特技") {
+      ownedIgnorePct = Math.max(ownedIgnorePct, Number(entry.val) || 0);
+    } else {
+      const text = typeof entry === "string" ? entry : ((entry && entry.raw) ? String(entry.raw) : "");
+      const mPct = text.match(/(\d+)%無視/);
+      let pct = 100;
+      if (mPct) {
+        pct = parseInt(mPct[1], 10);
+      } else if (entry && typeof entry === "object" && typeof entry.val === "number" && entry.val > 1 && entry.val <= 100) {
+        pct = entry.val;
+      }
+      skillIgnorePct = Math.max(skillIgnorePct, pct);
+    }
   }
+
+  const hasDefIgnoreSkill = !disabled && (skillIgnorePct > 0 || ownedIgnorePct > 0);
+
+  // 5. 防御無視耐性（immuneDefIgnore）時の処理:
+  //    - 術属性武器は防御無視耐性下でも100%無視を維持
+  //    - スキル等・武器・鎌特性による防御無視効果は無効化
+  let ignorePercent = 0;
+  if (isMagic) {
+    ignorePercent = 100;
+  } else if (options && options.immuneDefIgnore) {
+    ignorePercent = 0;
+  } else {
+    ignorePercent = Math.min(100, weaponTraitIgnorePct + weaponIgnorePct + (disabled ? 0 : (skillIgnorePct + ownedIgnorePct)));
+  }
+
+  const effectiveIgnore = ignorePercent >= 100;
 
   return {
     isMagic,
     hasDefIgnoreSkill,
-    effectiveIgnore
+    effectiveIgnore,
+    ignorePercent,
+    skillIgnorePct,
+    ownedIgnorePct,
+    weaponTraitIgnorePct,
+    weaponIgnorePct
   };
 }
 window.checkDefenseIgnore = checkDefenseIgnore;
@@ -10434,25 +10629,35 @@ function renderRomanSimulator() {
   const finalAtk = Math.round(calcStats.atk || 100);
 
   const isTerrainMatch = Boolean(currentTerrain && mainCastle.attributes && mainCastle.attributes.includes(currentTerrain));
-  const terrainMult = isTerrainMatch ? (currentTerrain === "地獄" ? 1.3 : 1.25) : 1.0;
-  const baseAtk = Math.floor(getCastleBaseStatsForGiant(mainCastle, 5).atk * terrainMult);
+  const terrainMult = getTerrainStatMultiplier(mainCastle, currentTerrain);
+  const mainGiantStep = mainEntry?.slot?.giantStep ?? 5;
+  const baseAtk = Math.floor(getCastleBaseStatsForGiant(mainCastle, mainGiantStep).atk * terrainMult + 1e-9);
 
   // Read enemy parameters
   const enemyDef = Math.max(0, parseInt(document.getElementById("romanEnemyDef")?.value, 10) || 0);
   const enemyHp = Math.max(1, parseInt(document.getElementById("romanEnemyHp")?.value, 10) || 50000);
   const enemyRed = Math.max(0, Math.min(90, parseFloat(document.getElementById("romanEnemyRed")?.value) || 0));
 
-  // Enemy Effective DEF (Prompt 38: checkDefenseIgnore 共通判定)
-  const defIgnoreInfo = checkDefenseIgnore(mainCastle, calcData?.buffs);
+  // Enemy Effective DEF (Prompt 38 & 第79弾: checkDefenseIgnore + 所持デバフ乗算 + 部分防御無視対応)
+  const defIgnoreInfo = checkDefenseIgnore(mainCastle, calcData?.buffs, {
+    giantStep: mainGiantStep,
+    weaponDefIgnorePct: calcData?.equipment?.weaponDefIgnorePct || 0
+  });
   const effectiveIgnore = defIgnoreInfo.effectiveIgnore;
   const isMagicOrIgnore = defIgnoreInfo.isMagic;
-  const defDownPerc = calcResult.enemyDebuffs?.enemyDefDown?.max || 0;
-  let effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(enemyDef * (1.0 - defDownPerc / 100)));
+  const defDownPerc = calcResult.enemyDebuffs?.enemyDefDown?.effectiveMax ?? calcResult.enemyDebuffs?.enemyDefDown?.max ?? 0;
+  const defAfterDebuff = applyEnemyDefDebuff(enemyDef, calcResult.enemyDebuffs?.enemyDefDown);
+  const effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(defAfterDebuff * (100 - (defIgnoreInfo.ignorePercent || 0)) / 100 + 1e-9));
 
   // dmgDealtTarget (与えるダメージ) multiplies ATK BEFORE subtracting enemy defense! (Prompt 13)
   const activeTargetSources = calcData && calcData.buffs ? calcData.buffs.dmgDealtTarget.sources.filter(s => s.applied !== false) : [];
   const dmgTargetMult = activeTargetSources.reduce((acc, s) => acc * (1 + s.val / 100), 1.0);
-  const atkWithTarget = Math.floor(finalAtk * dmgTargetMult);
+  let cannonDirectMult = 1.0;
+  if (mainCastle.weapon === "大砲") {
+    const weaponDirectBonus = calcData?.equipment?.weaponParsed ? (calcData.equipment.weaponParsed.directHitBonus || 0) : 0;
+    cannonDirectMult = (1.5 + weaponDirectBonus) * (mainGiantStep === 5 ? 1.25 : 1.0);
+  }
+  const atkWithTarget = Math.floor(Math.floor(finalAtk * dmgTargetMult) * cannonDirectMult);
 
   // Damage Calculation: max(min(20, atk), atk - effDef) (Wiki verified: 最低ダメージ保障 20)
   const minFloor = Math.min(20, Math.max(1, atkWithTarget));
@@ -10464,16 +10669,26 @@ function renderRomanSimulator() {
   const enemyDmgTakenPerc = (calcResult.enemyDebuffs?.enemyDmgTakenUp?.max || 0) / 100;
   const postDmgMult = (1 + dmgDealtPerc) * (1 + enemyDmgTakenPerc);
 
-  // Final 1-Hit Damage
+  // Final 1-Hit Damage (通常攻撃)
   const finalHitDamage = Math.max(1, Math.floor(baseDamage * postDmgMult * (1.0 - enemyRed / 100)));
   const hitsToKill = Math.ceil(enemyHp / finalHitDamage);
 
-  // Multiplier from Strategy / Special
+  // Multiplier from Strategy / Special (実仕様: 攻撃倍率を防御減算前の攻撃値に乗算)
+  const calcSkillMultDamage = (text, multObj) => {
+    if (!multObj) return null;
+    const isSkillIgnore = effectiveIgnore || /術ダメージ|術攻撃|防御(?:力)?を?無視|防御(?:力)?を?0/.test(text || "");
+    const skillEffDef = isSkillIgnore ? 0 : effDef;
+    const skillAtk = Math.floor(Math.floor(finalAtk * multObj.mult) * dmgTargetMult);
+    const skillFloor = Math.min(20, Math.max(1, skillAtk));
+    const skillBaseDmg = Math.max(skillFloor, skillAtk - skillEffDef);
+    return Math.max(1, Math.floor(skillBaseDmg * postDmgMult * (1.0 - enemyRed / 100)));
+  };
+
   const stratMultObj = romanStratMode ? extractDamageMultiplier(mainCastle.strategy?.text) : null;
-  const stratDamage = stratMultObj ? Math.floor(finalHitDamage * stratMultObj.mult) : null;
+  const stratDamage = stratMultObj ? calcSkillMultDamage(mainCastle.strategy?.text, stratMultObj) : null;
 
   const specialMultObj = extractDamageMultiplier(mainCastle.special?.text);
-  const specialDamage = specialMultObj ? Math.floor(finalHitDamage * specialMultObj.mult) : null;
+  const specialDamage = specialMultObj ? calcSkillMultDamage(mainCastle.special?.text, specialMultObj) : null;
 
   // 4. Render Headline Banner
   let pillsHtml = `
@@ -10570,9 +10785,9 @@ function renderRomanSimulator() {
     if (b.shares) {
       b.shares.forEach(sh => {
         if (sh.stat === "shareAtk") {
-          const prov = getCastleById(sh.shareSource);
-          const provBase = prov ? getCastleBaseStatsForGiant(prov, 5).atk : 0;
-          const shareVal = Math.floor(provBase * (sh.value / 100));
+          const provData = calcResult.perCastle[sh.shareSource];
+          const provStats = provData?.preShareStats || getCastleBaseStatsForGiant(getCastleById(sh.shareSource), 5);
+          const shareVal = Math.floor((provStats?.atk || 0) * (sh.value / 100));
           steps.push(`
             <div class="roman-waterfall-step">
               <div class="roman-step-label">
@@ -10600,15 +10815,18 @@ function renderRomanSimulator() {
     </div>
   `);
 
-  // Step 3b (if dmgTargetMult > 1.0): 与えるダメージ補正 (防御減算前に乗算)
-  if (dmgTargetMult > 1.0) {
+  // Step 3b (if dmgTargetMult > 1.0 or cannonDirectMult > 1.0): 与えるダメージ・大砲直撃補正 (防御減算前に乗算)
+  if (dmgTargetMult > 1.0 || cannonDirectMult > 1.0) {
     const targetSourcesText = activeTargetSources.map(s => `${s.from}(${s.val >= 0 ? '+' : ''}${s.val}%)`).join(", ");
+    const multNotes = [];
+    if (dmgTargetMult > 1.0) multNotes.push(`×${dmgTargetMult.toFixed(2)} (${escapeHtml(targetSourcesText)})`);
+    if (cannonDirectMult > 1.0) multNotes.push(`大砲直撃×${cannonDirectMult.toFixed(3).replace(/\.?0+$/, "")}`);
     steps.push(`
       <div class="roman-waterfall-step">
         <div class="roman-step-label">
           <span class="roman-step-num">${stepIdx++}</span>
-          <span>🎯 与えるダメージ補正 (防御前乗算)</span>
-          <span style="font-size:11px; color:var(--text-sub);">×${dmgTargetMult.toFixed(2)} (${escapeHtml(targetSourcesText)})</span>
+          <span>🎯 与えるダメージ・特性補正 (防御前乗算)</span>
+          <span style="font-size:11px; color:var(--text-sub);">${multNotes.join(" / ")}</span>
         </div>
         <div class="roman-step-val" style="color:var(--buff-color); font-size:14px;">${atkWithTarget.toLocaleString()}</div>
       </div>
@@ -10622,7 +10840,9 @@ function renderRomanSimulator() {
     defDetailText += ` → デバフ -${defDownPerc}% (${escapeHtml(debSources)})`;
   }
   if (effectiveIgnore) {
-    defDetailText += ` → ${isMagicOrIgnore ? `${mainCastle.weapon}特性` : '防御無視特技'}により防御全無視 (0)`;
+    defDetailText += ` → ${isMagicOrIgnore ? `${mainCastle.weapon}特性` : '防御無視'}により防御全無視 (0)`;
+  } else if ((defIgnoreInfo.ignorePercent || 0) > 0) {
+    defDetailText += ` → 防御無視${defIgnoreInfo.ignorePercent}%適用`;
   }
   steps.push(`
     <div class="roman-waterfall-step">
@@ -10758,11 +10978,10 @@ function renderRomanAssist(mainCastle, currentHitDamage, currentAtk) {
     const postAtk = postData.calculatedStats.atk;
     const diffAtk = postAtk - soloBaseAtk;
 
-    // Check damage difference against baseline enemy
-    const isMagic = (mainCastle.weapon === "杖" || mainCastle.weapon === "鈴" || mainCastle.weapon === "投剣");
-    const effIgnore = isMagic || (postData.buffs.defIgnore && postData.buffs.defIgnore.length > 0);
-    const defDown = res.enemyDebuffs?.enemyDefDown?.max || 0;
-    const simDef = effIgnore ? 0 : Math.max(0, Math.floor(500 * (1 - defDown / 100)));
+    // Check damage difference against baseline enemy (checkDefenseIgnore + 所持デバフ乗算統一)
+    const defInfo = checkDefenseIgnore(mainCastle, postData.buffs);
+    const defAfterDeb = applyEnemyDefDebuff(500, res.enemyDebuffs?.enemyDefDown);
+    const simDef = defInfo.effectiveIgnore ? 0 : Math.max(0, Math.floor(defAfterDeb * (1 - (defInfo.ignorePercent || 0) / 100)));
     const activeTargetSources = postData.buffs.dmgDealtTarget.sources.filter(s => s.applied !== false);
     const dmgTargetMult = activeTargetSources.reduce((acc, s) => acc * (1 + s.val / 100), 1.0);
     const postAtkWithTarget = Math.floor(postAtk * dmgTargetMult);
@@ -10774,8 +10993,11 @@ function renderRomanAssist(mainCastle, currentHitDamage, currentAtk) {
     const mult = (1 + dmgDealt) * (1 + dmgTaken);
     const postDmg = Math.floor(baseDmg * mult);
 
+    const soloDefInfo = checkDefenseIgnore(mainCastle, soloCalc.perCastle[mainCastle.id]?.buffs);
+    const soloDefAfterDeb = applyEnemyDefDebuff(500, soloCalc.enemyDebuffs?.enemyDefDown);
+    const soloSimDef = soloDefInfo.effectiveIgnore ? 0 : Math.max(0, Math.floor(soloDefAfterDeb * (1 - (soloDefInfo.ignorePercent || 0) / 100)));
     const soloMinFloor = Math.min(20, Math.max(1, soloBaseAtk));
-    const soloDmg = Math.max(soloMinFloor, soloBaseAtk - (isMagic ? 0 : 500));
+    const soloDmg = Math.max(soloMinFloor, soloBaseAtk - soloSimDef);
     const diffDmg = postDmg - soloDmg;
 
     if (diffAtk > 0 || diffDmg > 0) {
@@ -10868,12 +11090,17 @@ function renderDamageChecker(providedCalcResult) {
     const calcStats = calcData ? calcData.calculatedStats : (c ? getCastleBaseStatsForGiant(c, 5) : { atk: 100 });
     const finalAtk = Math.round(calcStats.atk || 100);
 
-    // Check defense ignore (Prompt 38: checkDefenseIgnore 共通判定)
-    const defIgnoreInfo = checkDefenseIgnore(c, calcData?.buffs, { immuneDefIgnore });
+    // Check defense ignore (Prompt 38 & 第79弾: checkDefenseIgnore 共通判定・部分無視対応)
+    const defIgnoreInfo = checkDefenseIgnore(c, calcData?.buffs, {
+      immuneDefIgnore,
+      giantStep: slot?.giantStep ?? 5,
+      weaponDefIgnorePct: calcData?.equipment?.weaponDefIgnorePct || 0
+    });
     const effectiveIgnore = defIgnoreInfo.effectiveIgnore;
+    const ignorePct = defIgnoreInfo.ignorePercent || 0;
 
-    const defDownPerc = calcResult.enemyDebuffs?.enemyDefDown?.max || 0;
-    const effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(enemyDef * (1.0 - defDownPerc / 100)));
+    const defAfterDebuff = applyEnemyDefDebuff(enemyDef, calcResult.enemyDebuffs?.enemyDefDown);
+    const effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(defAfterDebuff * (100 - ignorePct) / 100 + 1e-9));
 
     // 与えるダメージ (dmgDealtTarget) multiplies attack BEFORE defense! (Prompt 13 / 22)
     const activeTargetSources = calcData && calcData.buffs ? calcData.buffs.dmgDealtTarget.sources.filter(s => s.applied !== false) : [];
@@ -10908,7 +11135,7 @@ function renderDamageChecker(providedCalcResult) {
       <td style="text-align:right; font-weight:bold; color:var(--buff-color); font-size:12.5px;">${finalAtk.toLocaleString()}</td>
       <td style="text-align:right;">
         <span style="font-weight:bold; color:#e67e22; font-size:13px;">${finalHitDamage.toLocaleString()}</span>
-        <div style="font-size:10px; color:var(--text-sub);">${effectiveIgnore ? '<span style="color:#27ae60;">防御無視</span>' : `実質防御: ${effDef}`}</div>
+        <div style="font-size:10px; color:var(--text-sub);">${effectiveIgnore ? '<span style="color:#27ae60;">防御無視</span>' : (ignorePct > 0 ? `実質防御: ${effDef} <span style="color:#27ae60;">(無視${ignorePct}%)</span>` : `実質防御: ${effDef}`)}</div>
       </td>
       <td style="text-align:center;">
         <span class="badge" style="background:${hitsToKill <= 5 ? '#27ae60' : hitsToKill <= 15 ? '#f39c12' : '#e74c3c'}; color:#fff; font-weight:bold; padding:2px 8px; border-radius:10px; font-size:11px;">
@@ -13456,9 +13683,11 @@ function showQuizResult() {
   function calculateBuffEquivalence(calcResult, enemyDef, baseAtk) {
     const targetDef = (typeof enemyDef === "number" && !isNaN(enemyDef)) ? enemyDef : (currentBuffEquivDef || 500);
     const targetBaseAtk = (typeof baseAtk === "number" && !isNaN(baseAtk)) ? baseAtk : (BUFF_EQUIV_BASE_ATK || 1200);
-    const baseDmg = Math.max(1, targetBaseAtk - targetDef);
+    const baseMinFloor = Math.min(20, Math.max(1, targetBaseAtk));
+    const baseDmg = Math.max(baseMinFloor, targetBaseAtk - targetDef);
 
     let maxAtkPercent = 0;
+    let maxAtkOwned = 0;
     let maxAtkFlat = 0;
     let maxDmgDealt = 0;
     let maxDmgTargetMult = 1.0;
@@ -13469,6 +13698,8 @@ function showQuizResult() {
         if (!b) continue;
         const atkP = (b.atkPercent?.max || 0) + (b.atkPercent?.stackSum || 0);
         if (atkP > maxAtkPercent) maxAtkPercent = atkP;
+        const atkO = b.atkPercent?.ownedMax || 0;
+        if (atkO > maxAtkOwned) maxAtkOwned = atkO;
         const atkF = b.atkFlat?.sum || 0;
         if (atkF > maxAtkFlat) maxAtkFlat = atkF;
         const dmgD = (b.dmgDealt?.max || 0) + (b.dmgDealt?.stackSum || 0);
@@ -13483,7 +13714,8 @@ function showQuizResult() {
       }
     }
 
-    const defDownRatio = (calcResult?.enemyDebuffs?.enemyDefDown?.max) || 0;
+    const defDownBucket = calcResult?.enemyDebuffs?.enemyDefDown;
+    const defDownRatio = defDownBucket?.effectiveMax ?? defDownBucket?.max ?? 0;
     const enemyDmgTakenRatio = (calcResult?.enemyDebuffs?.enemyDmgTakenUp?.max) || 0;
 
     const atkRatio = maxAtkPercent;
@@ -13492,22 +13724,25 @@ function showQuizResult() {
     const dmgDealtRatio = maxDmgDealt;
     const targetMultiplier = maxDmgTargetMult;
 
-    const buffedAtk = Math.round(targetBaseAtk * (1 + atkRatio / 100) + atkFlat);
-    const effectiveDef = Math.max(0, Math.round(targetDef * (1 - defDownRatio / 100) - defDownFlat));
-    const rawBuffedDmg = Math.max(1, buffedAtk - effectiveDef);
+    const afterOwnedAtk = maxAtkOwned > 0 ? Math.floor(targetBaseAtk * (100 + maxAtkOwned) / 100 + 1e-9) : targetBaseAtk;
+    const buffedAtk = Math.floor(afterOwnedAtk * (1 + atkRatio / 100) + 1e-9) + atkFlat;
+    const effectiveDef = applyEnemyDefDebuff(targetDef, defDownBucket);
+
+    const atkWithTarget = Math.floor(buffedAtk * targetMultiplier);
+    const buffedFloor = Math.min(20, Math.max(1, atkWithTarget));
+    const rawBuffedDmg = Math.max(buffedFloor, atkWithTarget - effectiveDef);
 
     const multDealt = 1 + dmgDealtRatio / 100;
     const multTarget = targetMultiplier;
     const multTaken = 1 + enemyDmgTakenRatio / 100;
-    const multSpecial = multDealt * multTarget * multTaken;
 
-    const buffedDmg = Math.round(rawBuffedDmg * multSpecial);
+    const buffedDmg = Math.max(1, Math.floor(rawBuffedDmg * multDealt * multTaken));
     const totalMultiplier = buffedDmg / baseDmg;
 
-    const dmgAtkOnly = Math.max(1, buffedAtk - targetDef);
+    const dmgAtkOnly = Math.max(Math.min(20, Math.max(1, buffedAtk)), buffedAtk - targetDef);
     const multAtk = dmgAtkOnly / baseDmg;
 
-    const dmgDefOnly = Math.max(1, targetBaseAtk - effectiveDef);
+    const dmgDefOnly = Math.max(baseMinFloor, targetBaseAtk - effectiveDef);
     const multDef = dmgDefOnly / baseDmg;
 
     return {
@@ -15204,6 +15439,7 @@ function showQuizResult() {
     let selfDmgDealt = 0;
     let selfTargetMult = 1.0;
     let enemyDefDown = 0;
+    const selfDefIgnore = [];
 
     const cEffects = getCastleCombinedEffects(c);
 
@@ -15212,12 +15448,15 @@ function showQuizResult() {
       if (ef.stat === "atkSpeed") selfAtkSpeed = Math.max(selfAtkSpeed, ef.value);
       else if (ef.stat === "gapShorten") selfGapShorten = Math.max(selfGapShorten, ef.value);
       else if (ef.stat === "atkPercent") selfAtkRatio = Math.max(selfAtkRatio, ef.value);
-      else if (ef.stat === "atkFlat") selfAtkFlat = Math.max(selfAtkFlat, ef.value);
+      else if (ef.stat === "atkFlat") selfAtkFlat += ef.value;
       else if (ef.stat === "dmgDealt") selfDmgDealt = Math.max(selfDmgDealt, ef.value);
       else if (ef.stat === "dmgDealtTarget" && ef.value > 0) {
         selfTargetMult *= (1 + ef.value / 100);
       }
       else if (ef.stat === "enemyDefDown") enemyDefDown = Math.max(enemyDefDown, ef.value);
+      else if (ef.stat === "defIgnore") {
+        selfDefIgnore.push({ raw: ef.raw || "", val: ef.value });
+      }
     });
 
     const baseGapFrames = (c.weapon === "投剣" && wf.gapMax != null) ? wf.gapMax : wf.gap;
@@ -15226,11 +15465,13 @@ function showQuizResult() {
     const cycleFrames = effAtkFrames + effGapFrames;
     const attacksPerSec = cycleFrames > 0 ? (30 / cycleFrames) : 1;
 
-    const isMagic = wf.type === "magic" || ["法術", "杖", "祓串", "鈴"].includes(c.weapon);
-    const buffedAtk = Math.round(baseAtk * (1 + selfAtkRatio / 100) + selfAtkFlat);
+    const defIgnoreInfo = checkDefenseIgnore(c, { defIgnore: selfDefIgnore }, { giantStep: 5 });
+    const isMagic = defIgnoreInfo.isMagic;
+    const buffedAtk = Math.floor(baseAtk * (1 + selfAtkRatio / 100) + selfAtkFlat);
     // 第56弾修正1: 「与えるダメージ」（dmgDealtTarget）は防御を引く前の攻撃値に乗算（訓練場 calculateFiringCastleStats と同型）
     const atkWithTarget = Math.floor(buffedAtk * selfTargetMult);
-    const effDef = isMagic ? 0 : Math.max(0, Math.round(targetDef * (1 - enemyDefDown / 100)));
+    const defAfterDebuff = Math.max(0, Math.floor(targetDef * (1 - enemyDefDown / 100)));
+    const effDef = defIgnoreInfo.effectiveIgnore ? 0 : Math.max(0, Math.floor(defAfterDebuff * (1 - (defIgnoreInfo.ignorePercent || 0) / 100)));
 
     let rawHitDmg = 0;
     let baseHits = wf.hits || 1;
@@ -15917,20 +16158,21 @@ function showQuizResult() {
     const baseAtk = baseStats.atk;
     const isIntermediateGiant = baseStats.isIntermediate;
 
-    const isTerrainMatch = calcData?.calculatedStats?.isTerrainMatch || false;
     const terrain = calcResult?.currentTerrain || (typeof currentTerrain !== "undefined" ? currentTerrain : "");
-    const terrainMult = isTerrainMatch ? (terrain === "地獄" ? 1.3 : 1.25) : 1.0;
+    const terrainMult = getTerrainStatMultiplier(c, terrain);
+    const giantMult = getGiantizeEquipMultipliers(c, giantStep);
 
     const atkPerc = (disabledBuffs && disabledBuffs.has("atk_percent")) ? 0 : (((b.atkPercent?.max || 0) + (b.atkPercent?.stackSum || 0)) / 100);
+    const ownedAtkPerc = (disabledBuffs && disabledBuffs.has("atk_percent")) ? 0 : ((b.atkPercent?.ownedMax || 0) / 100);
     const atkFlat = (disabledBuffs && disabledBuffs.has("atk_flat")) ? 0 : (b.atkFlat?.sum || 0);
     let shareAtk = 0;
     if (!(disabledBuffs && disabledBuffs.has("share_atk")) && b.shares) {
       b.shares.forEach(sh => {
         if (sh.stat === "shareAtk") {
-          const prov = getCastleById(sh.shareSource);
-          if (prov) {
-            const provBase = getCastleBaseStatsForGiant(prov, 5);
-            shareAtk += Math.floor(provBase.atk * (sh.value / 100));
+          const provData = calcResult.perCastle?.[sh.shareSource];
+          const provStats = provData?.preShareStats || getCastleBaseStatsForGiant(getCastleById(sh.shareSource), 5);
+          if (provStats) {
+            shareAtk += Math.floor(provStats.atk * (sh.value / 100));
           }
         }
       });
@@ -15948,8 +16190,11 @@ function showQuizResult() {
     }
     const equip = calculateEquipmentStats(effectiveSlot, c);
 
-    const baseWithEquip = Math.floor(baseAtk * terrainMult) + equip.atk;
-    const finalAtk = Math.floor(baseWithEquip * (1 + atkPerc) + atkFlat + shareAtk);
+    const inRangeAtkEquip = (disabledBuffs && disabledBuffs.has("atk_flat")) ? 0 : (b.equipInRangeAtk?.sum || 0);
+    const totalEquipAtk = equip.atk + inRangeAtkEquip;
+    const baseWithEquip = Math.floor(baseAtk * terrainMult + 1e-9) + Math.floor(totalEquipAtk * giantMult.atk + 1e-9);
+    const afterOwnedAtk = ownedAtkPerc > 0 ? Math.floor(baseWithEquip * (1 + ownedAtkPerc) + 1e-9) : baseWithEquip;
+    const finalAtk = Math.floor(afterOwnedAtk * (1 + atkPerc) + 1e-9) + atkFlat + shareAtk;
 
     const wf = SCRE_WEAPON_FRAMES[c.weapon] || { atk: 25, gap: 25, hits: 1, type: "physical", isEstimate: true };
     const isBuffWeapon = Boolean(wf.type === "buff");
@@ -15957,12 +16202,17 @@ function showQuizResult() {
     const isBell = (c.weapon === "鈴");
     const defIgnoreInfo = checkDefenseIgnore(c, b, {
       immuneDefIgnore: Boolean(immuneDefIgnore),
-      disabledDefIgnore: Boolean(disabledBuffs && disabledBuffs.has("def_ignore"))
+      disabledDefIgnore: Boolean(disabledBuffs && disabledBuffs.has("def_ignore")),
+      giantStep: giantStep,
+      weaponDefIgnorePct: equip.weaponDefIgnorePct || 0
     });
     const effectiveIgnore = defIgnoreInfo.effectiveIgnore;
+    const ignorePct = defIgnoreInfo.ignorePercent || 0;
 
-    const defDownPerc = (disabledBuffs && disabledBuffs.has("enemy_def_down")) ? 0 : (calcResult.enemyDebuffs?.enemyDefDown?.max || 0);
-    const effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(targetDef * (1.0 - defDownPerc / 100)));
+    const defAfterDebuff = (disabledBuffs && disabledBuffs.has("enemy_def_down"))
+      ? targetDef
+      : applyEnemyDefDebuff(targetDef, calcResult.enemyDebuffs?.enemyDefDown);
+    const effDef = effectiveIgnore ? 0 : Math.max(0, Math.floor(defAfterDebuff * (100 - ignorePct) / 100 + 1e-9));
 
     let dmgTargetMult = 1.0;
     if (!(disabledBuffs && disabledBuffs.has("dmg_dealt_target")) && b.dmgDealtTarget) {
@@ -16027,16 +16277,21 @@ function showQuizResult() {
 
     let atkSpeed = 0;
     if (!(disabledBuffs && disabledBuffs.has("atk_speed")) && b.atkSpeed) {
-      atkSpeed = (b.atkSpeed.max || 0) + (b.atkSpeed.stackSum || 0);
+      atkSpeed = (b.atkSpeed.max || 0) + (b.atkSpeed.stackSum || 0) + (b.atkSpeed.ownedMax || 0) + (b.atkSpeed.equipSpeed || 0);
     }
     let gapShorten = 0;
+    let effGapMultiplier = 1.0;
     if (!(disabledBuffs && disabledBuffs.has("gap_shorten")) && b.gapShorten) {
-      gapShorten = (b.gapShorten.max || 0) + (b.gapShorten.stackSum || 0);
+      const skillGap = Math.min(99, (b.gapShorten.max || 0) + (b.gapShorten.stackSum || 0));
+      const ownedGap = Math.min(99, b.gapShorten.ownedMax || 0);
+      const equipGap = Math.min(99, b.gapShorten.equipGap || 0);
+      effGapMultiplier = (1 - skillGap / 100) * (1 - ownedGap / 100) * (1 - equipGap / 100);
+      gapShorten = Math.round((1 - effGapMultiplier) * 1000) / 10;
     }
 
     const baseGapVal = (c.weapon === "投剣" && giantStep === 5 && wf.gapMax != null) ? wf.gapMax : wf.gap;
     const effAtkFrames = Math.max(1, Math.round(wf.atk / (1 + atkSpeed / 100)));
-    const effGapFrames = Math.max(0, Math.round(baseGapVal * (1 - gapShorten / 100)));
+    const effGapFrames = Math.max(0, Math.round(baseGapVal * effGapMultiplier));
     const cycleFrames = effAtkFrames + effGapFrames;
     const cycleTime = cycleFrames > 0 ? (cycleFrames / 30) : 1;
     const attacksPerSec = cycleFrames > 0 ? (30 / cycleFrames) : 1;
@@ -16769,19 +17024,19 @@ function showQuizResult() {
     let hasAtkSpeed = false;
     let hasGapShorten = false;
     let hasDefIgnore = false;
-    let hasEnemyDefDown = (calcResult.enemyDebuffs?.enemyDefDown?.max || 0) > 0;
+    let hasEnemyDefDown = (calcResult.enemyDebuffs?.enemyDefDown?.max || 0) > 0 || (calcResult.enemyDebuffs?.enemyDefDown?.ownedMax || 0) > 0;
     let hasEnemyDmgTaken = (calcResult.enemyDebuffs?.enemyDmgTakenUp?.max || 0) > 0;
 
     for (const cid in calcResult.perCastle) {
       const b = calcResult.perCastle[cid].buffs;
       if (b) {
-        if ((b.atkPercent?.max || 0) + (b.atkPercent?.stackSum || 0) > 0) hasAtkPerc = true;
-        if ((b.atkFlat?.sum || 0) > 0) hasAtkFlat = true;
+        if ((b.atkPercent?.max || 0) + (b.atkPercent?.stackSum || 0) + (b.atkPercent?.ownedMax || 0) > 0) hasAtkPerc = true;
+        if ((b.atkFlat?.sum || 0) + (b.equipInRangeAtk?.sum || 0) > 0) hasAtkFlat = true;
         if (b.shares && b.shares.some(sh => sh.stat === "shareAtk")) hasShareAtk = true;
         if ((b.dmgDealt?.max || 0) + (b.dmgDealt?.stackSum || 0) > 0) hasDmgDealt = true;
         if (b.dmgDealtTarget?.sources?.length > 0) hasDmgTarget = true;
-        if ((b.atkSpeed?.max || 0) + (b.atkSpeed?.stackSum || 0) > 0) hasAtkSpeed = true;
-        if ((b.gapShorten?.max || 0) + (b.gapShorten?.stackSum || 0) > 0) hasGapShorten = true;
+        if ((b.atkSpeed?.max || 0) + (b.atkSpeed?.stackSum || 0) + (b.atkSpeed?.ownedMax || 0) + (b.atkSpeed?.equipSpeed || 0) > 0) hasAtkSpeed = true;
+        if ((b.gapShorten?.max || 0) + (b.gapShorten?.stackSum || 0) + (b.gapShorten?.ownedMax || 0) + (b.gapShorten?.equipGap || 0) > 0) hasGapShorten = true;
         if (b.defIgnore?.length > 0) hasDefIgnore = true;
       }
     }
@@ -18144,11 +18399,14 @@ function showQuizResult() {
     return { atk: 25, gap: 25, hits: 1, type: "physical", isEstimate: true, total: 50 };
   }
 
-  function computeWeaponEffectiveFrames(weapon, atkSpeed = 0, gapShorten = 0, giantStep = 5) {
+  function computeWeaponEffectiveFrames(weapon, atkSpeed = 0, gapShorten = 0, giantStep = 5, gapLayers = null) {
     const wf = getWeaponFrameData(weapon);
     const baseGap = (weapon === "投剣" && giantStep === 5 && wf.gapMax != null) ? wf.gapMax : wf.gap;
     const effAtk = Math.max(1, Math.round(wf.atk / (1 + atkSpeed / 100)));
-    const effGap = Math.max(0, Math.round(baseGap * (1 - gapShorten / 100)));
+    const gapMult = gapLayers
+      ? (1 - Math.min(99, gapLayers.skillGap || 0) / 100) * (1 - Math.min(99, gapLayers.ownedGap || 0) / 100) * (1 - Math.min(99, gapLayers.equipGap || 0) / 100)
+      : (1 - Math.min(99, gapShorten) / 100);
+    const effGap = Math.max(0, Math.round(baseGap * gapMult));
     const cycleFrames = effAtk + effGap;
     const cycleTime = cycleFrames > 0 ? (cycleFrames / 30) : 1;
     const attacksPerSec = cycleFrames > 0 ? (30 / cycleFrames) : 1;
