@@ -5468,6 +5468,13 @@ html[data-font-size="small"] #tierViewOhige * {
   font-weight: normal;
   color: var(--text-sub);
 }
+.firing-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
 .firing-party-slots-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5773,6 +5780,12 @@ html[data-font-size="small"] #tierViewOhige * {
 }
 
 /* Snapshot Box */
+.firing-snapshot-card {
+  margin-top: 14px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f8efd9 100%);
+  border: 1px solid rgba(201, 162, 39, 0.7);
+  border-top: 3px solid var(--shiro-gold);
+}
 .firing-snapshot-desc {
   color: var(--text-sub);
   margin-bottom: 8px;

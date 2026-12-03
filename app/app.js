@@ -10720,7 +10720,7 @@ function renderChallengeUI() {
     "鈴": { atk: 134, gap: 0, hits: 12, hitsSplit: 12, type: "magic", aoe: true },
     "杖": { atk: 37, gap: 30, hits: 1, type: "magic", aoe: false },
     "祓串": { atk: 32, gap: 27, hits: 2, type: "magic", aoe: false },
-    "本": { atk: 25, gap: 25, hits: 1, type: "special", aoe: false, isEstimate: true },
+    "本": { atk: 25, gap: 25, hits: 1, type: "buff", aoe: true, isEstimate: true },
     "投剣": { atk: 24, gap: 18, gapMax: 14, hits: 2, type: "physical", aoe: false },
     "鞭": { atk: 24, gap: 21, hits: 1, type: "physical", aoe: false },
     "戦棍": { atk: 27, gap: 24, hits: 1, type: "physical", aoe: false },
@@ -13750,7 +13750,7 @@ function showQuizResult() {
     partyCastles.forEach(c => {
       const wf = (typeof SCRE_WEAPON_FRAMES !== "undefined" && SCRE_WEAPON_FRAMES[c.weapon]);
       if (wf && wf.type === "buff") {
-        return; // 歌舞・陣貝・茶器等の支援専用武器種(type: "buff")は通常攻撃DPSに寄与しない
+        return; // 歌舞・本・陣貝・茶器等の支援専用武器種(type: "buff")は通常攻撃DPSに寄与しない
       }
       const calc = calcResult.perCastle[c.id] ? calcResult.perCastle[c.id].calculatedStats : { atk: (c.stats ? c.stats.atk : 500), singleHit: 500 };
       const rawHit = Math.max(1, (calc.singleHit || calc.atk) - boss.def);
@@ -17694,7 +17694,7 @@ function showQuizResult() {
           }
         }
       } else if (isAttackMode && isStratOn) {
-        // buff種（歌舞・陣貝・茶器）の攻撃転化型 (Prompt 45)
+        // buff種（歌舞・本・陣貝・茶器）の攻撃転化型 (Prompt 45)
         // 計略発動ウィンドウ [0, duration) のみ通常攻撃サイクルで攻撃
         const inWindow = (s.stratTimer < (strat.duration || 0));
         s.timer += dt * speed;
@@ -18004,8 +18004,9 @@ function showQuizResult() {
       ctx.arc(cx, cy, avatarR + 3, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
       ctx.stroke();
 
-      // アイコン下部の名前ピル（最大5文字）
-      const shortName = c.name.length > 6 ? c.name.slice(0, 5) + "…" : c.name;
+      // アイコン下部の名前ピル（接頭辞［...］を除去して最大5文字）
+      const strippedName = c.name.replace(/^(?:［[^］]*］)+/, "") || c.name;
+      const shortName = strippedName.length > 6 ? strippedName.slice(0, 5) + "…" : strippedName;
       ctx.font = "bold 10px sans-serif";
       const pillW = Math.min(76, Math.max(36, Math.round(ctx.measureText(shortName).width) + 10));
       const pillY = cy + avatarR + 3;
