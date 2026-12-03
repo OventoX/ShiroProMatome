@@ -2722,6 +2722,8 @@ select option {
 }
 .tier-mode-toggle {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: #eeeae4;
   border-radius: 6px;
   padding: 3px;
@@ -3172,10 +3174,14 @@ select option {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   gap: 8px;
 }
 .tier-scope-toggle {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: #e8e2d8;
   border-radius: 4px;
   padding: 2px;
@@ -4727,6 +4733,289 @@ html[data-font-size="small"] #tierViewOhige * {
   font-size: 12px !important;
   color: var(--buff-color, #27ae60);
   font-weight: bold;
+}
+
+.tier-ohige-2026-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 11px !important;
+  font-weight: 800;
+  background: #fff3cd;
+  color: #8a5300;
+  border: 1px solid #e6c36a;
+  white-space: nowrap;
+}
+
+/* 2026年総決算 武器種別動画Tier ビュー */
+.ohige-video-summary {
+  background: #fffdf8;
+  border: 1px solid #e5dcc8;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ohige-video-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px !important;
+  font-weight: 700;
+  color: #2c241b;
+}
+
+.ohige-video-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ohige-weapon-jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 14px;
+  border: 1px solid #d9cfb8;
+  background: #ffffff;
+  color: #2c241b;
+  font-size: 12px !important;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.ohige-weapon-jump-pill:hover,
+.ohige-weapon-jump-pill.active {
+  background: #b33939;
+  border-color: #b33939;
+  color: #ffffff;
+}
+
+.ohige-weapon-jump-pill .pill-stars {
+  color: #d48806;
+  font-size: 11px !important;
+}
+
+.ohige-weapon-jump-pill:hover .pill-stars,
+.ohige-weapon-jump-pill.active .pill-stars {
+  color: #ffe58f;
+}
+
+.ohige-video-weapon-card {
+  background: #ffffff;
+  border: 1px solid #e2d8c5;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(44, 36, 27, 0.06);
+}
+
+.ohige-video-weapon-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  background: linear-gradient(90deg, #faf5eb 0%, #fffdf9 100%);
+  border-bottom: 1px solid #e8dfd0;
+  border-left: 5px solid #b33939;
+}
+
+.ohige-video-weapon-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px !important;
+  font-weight: 800;
+  color: #2c241b;
+}
+
+.ohige-star-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px !important;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ohige-star-5 { background: #b33939; color: #fff8dc; }
+.ohige-star-4 { background: #d35400; color: #ffffff; }
+.ohige-star-3 { background: #2980b9; color: #ffffff; }
+.ohige-star-2 { background: #6c7a89; color: #ffffff; }
+.ohige-star-1 { background: #4a4a4a; color: #f5f5f5; }
+
+.ohige-video-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: #fff5f5;
+  border: 1px solid #e6b8b8;
+  color: #b33939;
+  font-size: 12px !important;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ohige-video-link:hover {
+  background: #b33939;
+  color: #ffffff;
+  border-color: #b33939;
+}
+
+.ohige-video-rank-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ohige-video-rank-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid #f0eadc;
+}
+
+.ohige-video-rank-row:last-child {
+  border-bottom: none;
+}
+
+.ohige-video-rank-label {
+  width: 78px;
+  min-width: 78px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 6px;
+  font-weight: 900;
+  font-size: 14px !important;
+  color: #ffffff;
+  text-align: center;
+  user-select: none;
+}
+
+.ohige-rank-1 { background: linear-gradient(135deg, #c0392b 0%, #d48806 100%); }
+.ohige-rank-2 { background: linear-gradient(135deg, #b85d19 0%, #d35400 100%); }
+.ohige-rank-3 { background: linear-gradient(135deg, #2980b9 0%, #3498db 100%); }
+.ohige-rank-4 { background: linear-gradient(135deg, #5d6d7e 0%, #7f8c8d 100%); }
+.ohige-rank-5 { background: linear-gradient(135deg, #6c7a89 0%, #95a5a6 100%); }
+
+.ohige-rank-tie-sub {
+  font-size: 11px !important;
+  font-weight: 700;
+  opacity: 0.92;
+  margin-top: 2px;
+}
+
+.ohige-video-rank-items {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+  padding: 8px 10px;
+  background: #fffefa;
+}
+
+.ohige-video-castle-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e5dcc8;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.ohige-video-castle-item.is-owned {
+  border-color: #d4a017;
+  background: #fffdf4;
+}
+
+.ohige-video-castle-icon {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.ohige-video-castle-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ohige-video-castle-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ohige-video-castle-name {
+  font-size: 13.5px !important;
+  font-weight: 800;
+  color: #2c241b;
+  cursor: pointer;
+}
+
+.ohige-video-castle-name:hover {
+  color: #b33939;
+  text-decoration: underline;
+}
+
+.ohige-video-castle-note {
+  font-size: 12px !important;
+  line-height: 1.45;
+  color: #4a4035;
+}
+
+.ohige-video-castle-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ohige-video-empty-slots {
+  padding: 6px 12px;
+  background: #faf8f3;
+  color: #7d7366;
+  font-size: 12px !important;
+  border-top: 1px dashed #e5dcc8;
+}
+
+@media (max-width: 640px) {
+  .ohige-video-rank-row {
+    flex-direction: column;
+  }
+  .ohige-video-rank-label {
+    width: 100%;
+    min-width: 0;
+    flex-direction: row;
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  .ohige-video-rank-items {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ========================================================

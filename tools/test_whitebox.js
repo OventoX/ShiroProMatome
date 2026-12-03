@@ -385,7 +385,7 @@ recordTest('DT-13', 'ハデス全11ステージに完全なhadesMetaが存在',
   `hadesStages=${hadesStages.length}, missingMetaCount=${hadesMissingMeta.length}`,
   'hadesStages=11, missingMetaCount=0');
 
-// DT-14: tier_data.js names exist in data.js without duplicates
+// DT-14: tier_data.js names exist in data.js without duplicates (SCRE_TIERS + SCRE_OHIGE_2026)
 let tierTotal = 0;
 const tierMissingNames = [];
 const tierDuplicates = [];
@@ -393,8 +393,9 @@ const nameToCastle = new Map(SCRE_DATA.map(c => [c.name, c]));
 Object.keys(SCRE_TIERS || {}).forEach(boardKey => {
   const board = SCRE_TIERS[boardKey];
   const seenInBoard = new Set();
-  (board.tiers || []).forEach(tr => {
-    (tr.castles || []).forEach(name => {
+  (board.rows || board.tiers || []).forEach(tr => {
+    (tr.castles || []).forEach(entry => {
+      const name = typeof entry === 'string' ? entry : entry.name;
       tierTotal++;
       if (!nameToCastle.has(name)) tierMissingNames.push(`${boardKey}/${tr.tier}: ${name}`);
       if (seenInBoard.has(name)) tierDuplicates.push(`${boardKey}: ${name}`);
@@ -402,10 +403,26 @@ Object.keys(SCRE_TIERS || {}).forEach(boardKey => {
     });
   });
 });
+const ohige2026 = global.SCRE_OHIGE_2026 || window.SCRE_OHIGE_2026;
+const ohigeWeaponMismatch = [];
+let ohigeTotal = 0;
+if (ohige2026 && Array.isArray(ohige2026.weapons)) {
+  ohige2026.weapons.forEach(w => {
+    const seenInWeapon = new Set();
+    (w.rankings || []).forEach(r => {
+      ohigeTotal++;
+      const c = nameToCastle.get(r.name);
+      if (!c) tierMissingNames.push(`ohige2026/${w.weapon}#${r.rank}: ${r.name}`);
+      else if (c.weapon !== w.weapon) ohigeWeaponMismatch.push(`${w.weapon}#${r.rank}: ${r.name}(${c.weapon})`);
+      if (seenInWeapon.has(r.name)) tierDuplicates.push(`ohige2026/${w.weapon}: ${r.name}`);
+      seenInWeapon.add(r.name);
+    });
+  });
+}
 recordTest('DT-14', 'tier_data.js 全掲載名実在・同一ボード重複なし',
-  tierMissingNames.length === 0 && tierDuplicates.length === 0,
-  `missing=${tierMissingNames.length}, duplicates=${tierDuplicates.length}, total=${tierTotal}`,
-  'missing=0, duplicates=0');
+  tierMissingNames.length === 0 && tierDuplicates.length === 0 && ohigeWeaponMismatch.length === 0 && tierTotal > 0 && ohigeTotal === 99,
+  `missing=${tierMissingNames.length}, duplicates=${tierDuplicates.length}, weaponMismatch=${ohigeWeaponMismatch.length}, curatedTotal=${tierTotal}, ohige2026Total=${ohigeTotal}`,
+  'missing=0, duplicates=0, weaponMismatch=0, ohige2026Total=99');
 
 // DT-15: realCastle metadata integrity and hosts
 const realCastles = SCRE_DATA.filter(c => c.realCastle);

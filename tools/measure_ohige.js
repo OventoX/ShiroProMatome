@@ -51,31 +51,51 @@ require('../app/app.js');
 
 function measure() {
   const scores = window.computeOhigeScores(true);
-  const targets = [
-    { weapon: '大砲', target: ['［無疆］江戸城'] },
-    { weapon: '槌', target: ['［夏］ガンジル宮殿'] },
-    { weapon: '法術', target: ['［学園］若桜鬼ヶ城'] },
-    { weapon: '祓串', target: ['［絢爛］久能山城'] },
-    { weapon: '本', target: ['［活命］富山城'] },
-    { weapon: '鞭', target: ['［夏］ルーヴル宮殿', '［ハロウィン］チャフティツェ城'] },
-    { weapon: '投剣', target: ['［肝試し］千鳥城'] },
-    { weapon: 'ランス', target: ['［暁星］大坂城'] },
-    { weapon: '鈴', target: ['［燦華］聚楽第'] }
-  ];
+  const video2026 = window.SCRE_OHIGE_2026;
+  if (!video2026 || !Array.isArray(video2026.weapons)) {
+    console.error('SCRE_OHIGE_2026 not found');
+    process.exit(1);
+  }
 
-  let matchCount = 0;
-  console.log('=== Q3武器種トップ9件 一致率測定 ===');
-  targets.forEach(({ weapon, target }) => {
-    const byWeapon = scores.filter(s => s.castle.weapon === weapon).sort((a, b) => b.ohigeScore - a.ohigeScore || b.castle.rare - a.castle.rare);
+  let top1Match = 0;
+  let top1InTop3 = 0;
+  let top1InTop5 = 0;
+  let top5Overlap = 0;
+  let top5Total = 0;
+
+  console.log(`=== おひげチャンネル 2026年総決算 全${video2026.weapons.length}武器種 一致率測定 ===`);
+  video2026.weapons.forEach((w) => {
+    const byWeapon = scores
+      .filter(s => !s.isKabuto && s.weapon === w.weapon)
+      .sort((a, b) => b.ohigeScore - a.ohigeScore || (b.rarity || 0) - (a.rarity || 0));
     const top1 = byWeapon[0];
-    const targetItem = byWeapon.find(s => target.includes(s.castle.name));
-    const targetRank = byWeapon.indexOf(targetItem) + 1;
-    const isMatch = target.includes(top1.castle.name);
-    if (isMatch) matchCount++;
+    const top5Names = byWeapon.slice(0, 5).map(s => s.name);
+
+    const videoTop1Names = w.rankings.filter(r => r.rank === 1).map(r => r.name);
+    const videoAllNames = w.rankings.map(r => r.name);
+
+    const isMatch = top1 && videoTop1Names.includes(top1.name);
+    const ranks = videoTop1Names.map(n => {
+      const idx = byWeapon.findIndex(s => s.name === n);
+      return `${n}(#${idx + 1}, ${idx >= 0 ? byWeapon[idx].ohigeScore.toFixed(1) : 'N/A'}pt)`;
+    });
+    if (isMatch) top1Match++;
+    if (videoTop1Names.some(n => { const i = byWeapon.findIndex(s => s.name === n); return i >= 0 && i < 3; })) top1InTop3++;
+    if (videoTop1Names.some(n => { const i = byWeapon.findIndex(s => s.name === n); return i >= 0 && i < 5; })) top1InTop5++;
+
+    const ov = videoAllNames.filter(n => top5Names.includes(n)).length;
+    top5Overlap += ov;
+    top5Total += videoAllNames.length;
+
     const mark = isMatch ? '○ 一致' : '× 不一致';
-    console.log(`[${weapon}] ${mark}: 実測1位=${top1.castle.name} (${top1.ohigeScore.toFixed(1)}pt) | 目標=${target.join(' / ')} (実測${targetRank}位, ${targetItem ? targetItem.ohigeScore.toFixed(1) : 'N/A'}pt)`);
+    console.log(`[${w.weapon} ${'★'.repeat(w.stars)}] ${mark}: 実測1位=${top1 ? top1.name : 'N/A'} (${top1 ? top1.ohigeScore.toFixed(1) : '0'}pt) | 動画1位=${ranks.join(' / ')} | TOP5一致=${ov}/${videoAllNames.length}`);
   });
-  console.log(`\n合計一致数: ${matchCount} / ${targets.length} (${(matchCount / targets.length * 100).toFixed(1)}%)`);
+
+  const totalW = video2026.weapons.length;
+  console.log(`\n1位完全一致: ${top1Match} / ${totalW} (${(top1Match / totalW * 100).toFixed(1)}%)`);
+  console.log(`動画1位が実測TOP3以内: ${top1InTop3} / ${totalW} (${(top1InTop3 / totalW * 100).toFixed(1)}%)`);
+  console.log(`動画1位が実測TOP5以内: ${top1InTop5} / ${totalW} (${(top1InTop5 / totalW * 100).toFixed(1)}%)`);
+  console.log(`動画ランクイン勢の実測TOP5内一致: ${top5Overlap} / ${top5Total} (${(top5Overlap / top5Total * 100).toFixed(1)}%)`);
 }
 
 measure();

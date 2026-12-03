@@ -8474,50 +8474,103 @@
   }
 
   // ==========================================
-  // D1: おひげ式ティア (Ohige-style Tier View)
+  // D1: おひげ式ティア (Ohige-style Tier View / 2026年総決算反映)
   // ==========================================
   const OHIGE_WEIGHTS = {
     // 1. 編成インフラ・巨大化気軽減
-    giantKiReduction: 18.0,
+    giantKiReductionTeam: 24.0,
+    giantKiReductionSelf: 8.0,
+    giantKiFlat: 14.0,
     // 2. 計略短縮・気ブースト (置くだけ効果は高め)
-    stratCooldownAlly: 18.0,
-    stratCooldownSelf: 7.0,
-    kiBoost: 15.0,
-    kiBoostPassive: 18.0,
-    // 3. 状態異常・高難度CC (麻痺は0件。猛毒/火傷/氷結/暗闇/混乱/行動不能/状態異常)
-    ailment: 12.0,
-    ailmentImmune: 10.0,
-    movementSlow: 10.0,
-    // 4. 手数: 連撃・複数対象・攻撃速度系の効果
-    multiHit: 14.0,
-    targetInc: 10.0,
-    atkSpeed: 10.0,
-    gapShort: 8.0,
-    // 5. 防御無視・耐久割合削りなど高難度で効く特性
-    defIgnore: 15.0,
+    stratCooldownAllyPassive: 20.0,
+    stratCooldownAllyActive: 14.0,
+    stratCooldownSelf: 6.0,
+    kiBoostPassive: 17.0,
+    kiBoostActive: 11.0,
+    // 3. 2026メタ要素 (無効無効・効果重複・非解除範囲バフ・永続・配置特技・特技強制発動・大魔法)
+    ailmentBypass: 24.0,
+    stackingBase: 8.0,
+    stackingExtra: 4.0,
+    stackingCap: 16.0,
+    nonCancelBuff: 15.0,
+    permanentEffect: 11.0,
+    deploySkill: 8.0,
+    forceSkillTrigger: 12.0,
+    greatMagicBase: 14.0,
+    greatMagicKiCut: 12.0,
+    // 4. 鼓舞・ステータス加算・味方与ダメ付与
+    inspireBase: 20.0,
+    inspireBonus: 8.0,
+    statShare: 10.0,
+    allyDmgDealt: 12.0,
+    // 5. 状態異常・移動速度低下・足止め・高難度生存
+    ailment: 6.0,
+    ailmentImmune: 8.0,
+    movementZero: 13.0,
+    movementSlow: 7.0,
+    fullEvade: 15.0,
+    blockAll: 11.0,
+    blockAdd: 6.0,
+    undying: 10.0,
+    stealth: 8.0,
+    damageCover: 9.0,
+    highDmgCut: 6.0,
+    // 敵デバフ (攻撃・防御・被ダメ・与ダメ・射程)
+    debuffAtk: 5.0,
+    debuffDef: 6.0,
+    debuffDmgTaken: 7.0,
+    debuffDmgDealt: 5.0,
+    debuffRange: 5.0,
+    // 6. 手数・火力・防御無視・耐久割合削り
+    multiHitCap: 12.0,
+    targetIncCap: 12.0,
+    allEnemyAtk: 9.0,
+    atkSpeed: 7.0,
+    gapShort: 7.0,
+    defIgnore: 11.0,
     hpPercentCut: 14.0,
-    dmgDealtTarget: 12.0,
-    // 敵デバフ (攻撃・防御・被ダメ・与ダメ)
-    debuffAtk: 8.0,
-    debuffDef: 8.0,
-    debuffDmgTaken: 8.0,
-    debuffDmgDealt: 6.0,
-    // 6. 配置自由度: 遠近両対応・複合属性・全マス移動/配置マス変更
-    bothRange: 8.0,
-    multiAttr: 6.0,
-    tileFlexibility: 12.0,
-    // 7. トークンの質（気軽減など実用的なものは加点、攻撃のみの軽減トークンは加点しない）
-    usefulToken: 12.0,
-    // 置くだけ味方支援 (特技で味方/全城娘の攻防上昇等)
-    passiveTeamBuff: 10.0,
-    // 減点・抑制要素: チャージ・一撃型の単発倍率上限
-    chargeCap: 12.0,
-    conditionalDiscount: 0.85
+    dmgDealtCap: 24.0,
+    highAtkMultCap: 10.0,
+    // 7. 特殊能力・複数計略・配置自由度・トークン・置くだけ支援
+    specialAbility: 11.0,
+    specialAutoOrGauge: 5.0,
+    multiStrategyPer: 4.0,
+    multiStrategyCap: 8.0,
+    bothRange: 6.0,
+    tileFlexibility: 10.0,
+    usefulToken: 9.0,
+    passiveTeamBuff: 7.0,
+    // 8. レアリティ係数
+    rarityMult: 4.0
   };
 
   let cachedOhigeScores = null;
-  let ohigeTierScope = "weapon"; // "weapon" | "terrain"
+  let cachedOhige2026RankMap = null;
+  let ohigeTierScope = "video2026"; // "video2026" | "weapon" | "terrain"
   let ohigeTerrainTopCount = 7; // 7 | 10
+
+  function getOhige2026RankMap() {
+    if (cachedOhige2026RankMap) return cachedOhige2026RankMap;
+    const map = {};
+    if (window.SCRE_OHIGE_2026 && Array.isArray(window.SCRE_OHIGE_2026.weapons)) {
+      window.SCRE_OHIGE_2026.weapons.forEach(w => {
+        (w.rankings || []).forEach(r => {
+          map[r.name] = {
+            weapon: w.weapon,
+            stars: w.stars,
+            ratingLabel: w.ratingLabel,
+            videoUrl: w.videoUrl,
+            rank: r.rank,
+            tie: Boolean(r.tie),
+            kai2: Boolean(r.kai2),
+            note: r.note || ""
+          };
+        });
+      });
+    }
+    cachedOhige2026RankMap = map;
+    return map;
+  }
 
   function mapToOhigeTier(rawTier) {
     if (!rawTier) return null;
@@ -8529,10 +8582,21 @@
     return null;
   }
 
+  function pickLatestStageEntries(arr) {
+    if (!Array.isArray(arr) || arr.length === 0) return [];
+    const order = ["改弐", "改壱", "無印"];
+    for (let i = 0; i < order.length; i++) {
+      const matched = arr.filter(x => x && x.stage === order[i]);
+      if (matched.length > 0) return matched;
+    }
+    return arr;
+  }
+
   function computeOhigeScores(forceRecalculate = false) {
     if (cachedOhigeScores && !forceRecalculate) return cachedOhigeScores;
     if (!window.SCRE_DATA) return [];
 
+    const W = OHIGE_WEIGHTS;
     const list = window.SCRE_DATA.map(c => {
       // 兜城娘は評価対象外
       if (c.name.includes("兜") || c.castleType === "兜") {
@@ -8550,164 +8614,203 @@
         };
       }
 
-      // Latest active abilities (通常特技・計略・特殊能力のみで評価。大破特技は除外)
-      const sk = (c.allSkills && c.allSkills.length > 0)
-        ? (c.allSkills.find(s => s.stage === "改弐") || c.allSkills.find(s => s.stage === "改壱") || c.allSkills[0])
-        : c.skill;
-      const st = (c.allStrategies && c.allStrategies.length > 0)
-        ? (c.allStrategies.find(s => s.stage === "改弐") || c.allStrategies.find(s => s.stage === "改壱") || c.allStrategies[0])
-        : c.strategy;
+      // 最新段階（改弐＞改壱＞無印）の全特技・全計略・特殊能力・編成特技を網羅（大破特技は除外）
+      const sks = (c.allSkills && c.allSkills.length > 0)
+        ? pickLatestStageEntries(c.allSkills)
+        : (c.skill ? [c.skill] : []);
+      const sts = (c.allStrategies && c.allStrategies.length > 0)
+        ? pickLatestStageEntries(c.allStrategies)
+        : (c.strategy ? [c.strategy] : []);
       const sp = c.special;
 
-      const skText = sk ? ((sk.name || "") + " " + (sk.text || "")) : "";
-      const stText = st ? ((st.name || "") + " " + (st.text || "")) : "";
+      const skText = sks.map(s => ((s.name || "") + " " + (s.text || ""))).join("。");
+      const stText = sts.map(s => ((s.name || "") + " " + (s.text || ""))).join("。");
       const spText = sp ? ((sp.name || "") + " " + (sp.text || "")) : "";
-      const allText = [skText, stText, spText].filter(Boolean).join(" ");
+      const allText = [skText, stText, spText].filter(Boolean).join("。");
 
       let rawScore = 0.0;
 
-      // 1. 編成インフラ・巨大化気軽減
-      const giantKiMatch = allText.match(/([^。]*?(?:巨大化(?:に必要な)?気を?(?:約)?(\d+)%?軽減|巨大化消費気(?:が|を)?(\d+)%?軽減)[^。]*)/);
-      if (giantKiMatch) {
-        const val = parseInt(giantKiMatch[2] || giantKiMatch[3] || 25, 10);
-        const isTeam = /(?:全て|全城娘|射程内の?城娘|味方)/.test(giantKiMatch[1]) && !/自身のみ|自身(?:の(?:巨大化)?|は)/.test(giantKiMatch[1]);
-        rawScore += (isTeam ? OHIGE_WEIGHTS.giantKiReduction : (OHIGE_WEIGHTS.giantKiReduction * 0.55)) * Math.min(1.2, val / 30.0);
+      // 1. 編成インフラ・巨大化気軽減（％軽減＋固定値軽減）
+      const giantKiPct = allText.match(/([^。]*?(?:巨大化(?:に必要な)?(?:消費)?気(?:が|を)?(?:約)?(\d+)%[^。]*?軽減|巨大化気(?:が|を)?(?:約)?(\d+)%[^。]*?軽減)[^。]*)/);
+      if (giantKiPct) {
+        const val = parseInt(giantKiPct[2] || giantKiPct[3] || 25, 10);
+        const isTeam = /(?:全て|全城娘|全[^。]*城娘|射程内の?城娘|味方)/.test(giantKiPct[1]) && !/自身のみ|自身の巨大化/.test(giantKiPct[1]);
+        rawScore += (isTeam ? W.giantKiReductionTeam : W.giantKiReductionSelf) * Math.min(1.25, val / 30.0);
+      }
+      const giantKiFlat = allText.match(/([^。]*?(?:全城娘|城娘)の巨大化気が(\d+)軽減[^。]*)/);
+      if (giantKiFlat) {
+        rawScore += W.giantKiFlat * Math.min(1.5, parseInt(giantKiFlat[2], 10) / 2.0);
       }
 
-      // 2. 計略短縮・気ブーストを他者に与える（マッチ箇所のみの判定に統一）
-      const cdMatch = allText.match(/([^。]*?(?:計略再使用\s*(?:時間)?|使用までの時間)[^。]*?(?:が|を|は)?(?:約)?(\d+)%[^。]*?短縮[^。]*)/);
-      if (cdMatch) {
-        const val = parseInt(cdMatch[2], 10);
-        const isTeam = /(?:全て|全城娘|射程内の?城娘|味方)/.test(cdMatch[1]) && !/自身のみ|自身(?:の(?:計略)?|は)/.test(cdMatch[1]);
-        const isPassive = skText.includes(cdMatch[0]);
-        rawScore += (isTeam ? (isPassive ? OHIGE_WEIGHTS.stratCooldownAlly : (OHIGE_WEIGHTS.stratCooldownAlly * 0.8)) : OHIGE_WEIGHTS.stratCooldownSelf) * Math.min(1.2, val / 35.0);
+      // 2. 計略短縮・気ブースト
+      const cdMatches = allText.matchAll(/([^。]*?(?:計略再使用\s*(?:時間)?|使用までの時間)[^。]*?(?:が|を|は)?(?:約)?(\d+)%[^。]*?短縮[^。]*)/g);
+      let bestCd = 0;
+      for (const m of cdMatches) {
+        const val = parseInt(m[2], 10);
+        const isTeam = /(?:全て|全城娘|全[^。]*城娘|射程内の?城娘|味方)/.test(m[1]) && !/自身のみ|自身の計略/.test(m[1]);
+        const isPassive = skText.includes(m[0]);
+        const pts = (isTeam ? (isPassive ? W.stratCooldownAllyPassive : W.stratCooldownAllyActive) : W.stratCooldownSelf) * Math.min(1.2, val / 35.0);
+        if (pts > bestCd) bestCd = pts;
+      }
+      rawScore += bestCd;
+
+      const hasPassiveKi = /気の自然増加量|気の自然回復量|時間経過で気(?:が)?(?:徐々に)?増加|撃破(?:獲得)?気\d+増加|撃破時に気が/.test(skText + "。" + spText);
+      const hasActiveKi = /気の自然増加量|気の自然回復量|時間経過で気|撃破(?:獲得)?気|気を(?:約)?\d+(?:回復|増加)/.test(stText);
+      if (hasPassiveKi) rawScore += W.kiBoostPassive;
+      else if (hasActiveKi) rawScore += W.kiBoostActive;
+
+      // 3. 2026メタ要素: 状態異常無効無効・重複バフ/デバフ・他計略非解除・永続・配置特技・特技強制発動・大魔法
+      if (/(?:毒|猛毒|火傷|氷結|状態異常)無効を無効|「[^」]+」が無効化されない/.test(allText)) {
+        rawScore += W.ailmentBypass;
+      }
+      const dupCount = (allText.match(/(?:効果重複|同種効果(?:と)?重複)/g) || []).length;
+      if (dupCount > 0) {
+        rawScore += Math.min(W.stackingCap, W.stackingBase + (dupCount - 1) * W.stackingExtra);
+      }
+      if (/(?:発動中の)?計略を解除しない/.test(allText)) {
+        rawScore += W.nonCancelBuff;
+      }
+      if (/効果時間無限|撤退大破(?:時)?まで永続|永続で/.test(stText + "。" + spText)) {
+        rawScore += W.permanentEffect;
+      }
+      if (/【配置】/.test(skText)) {
+        rawScore += W.deploySkill;
+      }
+      if (/水上特技が発動|特技(?:を|が)発動|強制(?:的に)?発動/.test(stText)) {
+        rawScore += W.forceSkillTrigger;
+      }
+      if (/【大魔法】|大魔法/.test(allText)) {
+        rawScore += W.greatMagicBase;
+        if (/大魔法の消費気/.test(allText)) rawScore += W.greatMagicKiCut;
       }
 
-      if (/(?:気の自然増加量|時間経過で気|気)(?:が)?(?:徐々に)?増加|撃破時に気が(?:約)?(\d+)増加|気を(?:約)?(\d+)回復|気(?:が|を)(?:約)?(\d+)増加/.test(allText)) {
-        const isPassive = /気の自然増加量|時間経過で気|撃破時/.test(skText);
-        rawScore += isPassive ? OHIGE_WEIGHTS.kiBoostPassive : OHIGE_WEIGHTS.kiBoost;
+      // 4. 鼓舞・ステータス加算・味方与ダメ付与
+      if (/【鼓舞】/.test(allText)) {
+        rawScore += W.inspireBase;
+        if (/鼓舞対象に加算|加算値[\d\.]+倍/.test(allText)) rawScore += W.inspireBonus;
+      } else if (/の値を[^。]*?加算/.test(allText)) {
+        rawScore += W.statShare;
+      }
+      if (/(?:射程内の?(?:味方|城娘|[^。]*城娘)|全[^。]*城娘|伏兵射程内の?城娘)[^。]*?与(?:える)?ダメージ(?:が)?(?:約)?(?:[\d\.]+倍|\d+%上昇)/.test(allText)) {
+        rawScore += W.allyDmgDealt;
       }
 
-      // 3. 状態異常の付与 (猛毒|火傷|氷結|暗闇|混乱|行動不能|状態異常)
+      // 5. 状態異常・移動速度低下・足止め・高難度生存
       if (/猛毒|火傷|氷結|暗闇|混乱|行動不能|状態異常/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.ailment;
+        rawScore += W.ailment;
       }
-      if (/状態異常を(?:全て)?(?:回復し)?無効化/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.ailmentImmune;
+      if (/状態異常を(?:全て)?(?:回復し)?無効化|全状態異常無効化/.test(allText)) {
+        rawScore += W.ailmentImmune;
       }
-      const slowMatch = allText.match(/移動速度(?:が|を)?.*?(\d+)%低下/);
-      if (slowMatch) {
-        const val = parseInt(slowMatch[1], 10);
-        const isPerGiant = /巨大化する度に/.test(allText);
-        const mult = isPerGiant ? 5 : 1;
-        rawScore += OHIGE_WEIGHTS.movementSlow * Math.min(1.0, (val * mult) / 50.0);
+      if (/移動速度(?:が|を|と防御を)?0(?:\D|$)|移動速度(?:が|を)?(?:90|100)%低下|移動速度を徐々に低下[^。]*?重複/.test(allText)) {
+        rawScore += W.movementZero;
+      } else {
+        const slowMatch = allText.match(/移動速度(?:が|を)?[^。]*?(\d+)%低下/);
+        if (slowMatch) {
+          const val = parseInt(slowMatch[1], 10);
+          const mult = /巨大化する度に/.test(skText) ? 5 : 1;
+          rawScore += W.movementSlow * Math.min(1.0, (val * mult) / 50.0);
+        }
       }
+      if (/全ての攻撃を回避/.test(allText)) rawScore += W.fullEvade;
+      if (/全敵を足止め/.test(allText)) rawScore += W.blockAll;
+      else if (/足止め(?:数)?(?:が)?(\d+)増加|敵(\d+)体を足止め/.test(allText)) rawScore += W.blockAdd;
+      if (/大破しない|耐久が0にならない/.test(allText)) rawScore += W.undying;
+      if (/敵から狙われず|攻撃対象にならず/.test(allText)) rawScore += W.stealth;
+      if (/ダメージを代わりに受け|肩代わり/.test(allText)) rawScore += W.damageCover;
+      if (/被ダメ(?:ージ)?(?:が|を)?(?:[5-9]\d)%軽減/.test(allText)) rawScore += W.highDmgCut;
 
-      // 敵デバフ (攻撃・防御・被ダメ・与ダメ)
-      const enemyClauses = allText.match(/[^。]*?(?:敵の|敵に|射程内の(?:全)?敵|攻撃した敵|全ての敵|全敵)[^。]*/g) || [];
-      let hasAtk = false, hasDef = false, hasDmgTaken = false, hasDmgDealt = false;
+      // 敵デバフ (攻撃・防御・被ダメ・与ダメ・射程)
+      const enemyClauses = allText.match(/[^。]*?(?:敵の|敵に|射程内の?(?:全)?敵|攻撃した敵|全ての敵|全敵|足止めした敵)[^。]*/g) || [];
+      let hasAtk = false, hasDef = false, hasDmgTaken = false, hasDmgDealt = false, hasRangeDown = false;
       enemyClauses.forEach(cl => {
         if (/攻撃(?:力)?(?:[と、][^低下]*?)?(?:が|を)?(?:\d+%|\d+)?(?:と\d+)?低下/.test(cl)) hasAtk = true;
         if (/防御(?:力)?(?:[と、][^低下]*?)?(?:が|を)?(?:\d+%|\d+)?(?:と\d+)?低下|防御(?:が|を)0/.test(cl)) hasDef = true;
-        if (/被ダメージ(?:が)?(?:\d+%|(?:\d+(?:\.\d+)?倍))?上昇/.test(cl)) hasDmgTaken = true;
-        if (/与ダメージ(?:が|を)?(?:\d+%|(?:\d+(?:\.\d+)?倍))?低下/.test(cl)) hasDmgDealt = true;
+        if (/被ダメ(?:ージ)?(?:が)?(?:\d+%|(?:\d+(?:\.\d+)?倍))?上昇/.test(cl)) hasDmgTaken = true;
+        if (/与ダメ(?:ージ)?(?:が|を)?(?:\d+%|(?:\d+(?:\.\d+)?倍))?低下/.test(cl)) hasDmgDealt = true;
+        if (/射程(?:が|を)?(?:\d+%|(?:\d+))低下/.test(cl)) hasRangeDown = true;
       });
-      if (hasAtk) rawScore += OHIGE_WEIGHTS.debuffAtk;
-      if (hasDef) rawScore += OHIGE_WEIGHTS.debuffDef;
-      if (hasDmgTaken) rawScore += OHIGE_WEIGHTS.debuffDmgTaken;
-      if (hasDmgDealt) rawScore += OHIGE_WEIGHTS.debuffDmgDealt;
+      if (hasAtk) rawScore += W.debuffAtk;
+      if (hasDef) rawScore += W.debuffDef;
+      if (hasDmgTaken) rawScore += W.debuffDmgTaken;
+      if (hasDmgDealt) rawScore += W.debuffDmgDealt;
+      if (hasRangeDown) rawScore += W.debuffRange;
 
-      // 4. 手数: 連撃・複数対象・攻撃速度系の効果
-      const multiHitMatch = allText.match(/(\d+)連続\s*(?:で)?(?:[^。]*?)?攻撃|(\d+)回\s*連続\s*(?:で)?(?:[^。]*?)?攻撃|(\d+)回\s*攻撃を行う|攻撃回数(?:が|を)?(?:約)?(\d+(?:\.\d+)?)倍/);
+      // 6. 手数・火力・防御無視・耐久割合削り
+      const multiHitMatch = allText.match(/(\d+)連続\s*(?:で)?(?:[^。]*?)?(?:攻撃|ダメージ)|(\d+)回\s*連続|(\d+)回\s*攻撃を行う|攻撃回数(?:が|を)?(?:約)?(\d+(?:\.\d+)?)倍/);
       if (multiHitMatch) {
         const hits = parseFloat(multiHitMatch[1] || multiHitMatch[2] || multiHitMatch[3] || multiHitMatch[4]);
-        rawScore += Math.min(OHIGE_WEIGHTS.multiHit, hits * 3.5);
+        rawScore += Math.min(W.multiHitCap, hits * 3.0);
       } else if (/連続で攻撃|連撃/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.multiHit * 0.6;
+        rawScore += W.multiHitCap * 0.5;
       }
 
-      const targetIncMatch = allText.match(/攻撃対象(?:が)?(\d+)増加/);
-      if (targetIncMatch) {
-        rawScore += Math.min(OHIGE_WEIGHTS.targetInc, parseInt(targetIncMatch[1], 10) * 5.0);
+      const targetIncMatches = Array.from(allText.matchAll(/攻撃対象(?:が)?(\d+)増加/g));
+      if (targetIncMatches.length > 0) {
+        const sumInc = targetIncMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
+        rawScore += Math.min(W.targetIncCap, sumInc * 4.0);
       }
-      if (/射程内の(?:全敵|全ての敵|すべての敵)(?:に|へ)?(?:対して)?(?:[^。]*?)?(?:攻撃|ダメージ)|全敵に(?:攻撃|ダメージ)|全敵を攻撃/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.targetInc;
+      if (/射程内の?(?:全敵|全ての敵|すべての敵)(?:に|へ)?(?:対して)?(?:[^。]*?)?(?:攻撃|ダメージ)|全敵に(?:攻撃|ダメージ)|全敵を攻撃|標的とその先の全敵/.test(allText)) {
+        rawScore += W.allEnemyAtk;
       }
-
-      const atkSpeedMultMatch = allText.match(/(?:攻撃と)?攻撃速度(?:が|を)?(?:約)?(\d+(?:\.\d+)?)倍/);
-      if (atkSpeedMultMatch) {
-        rawScore += OHIGE_WEIGHTS.atkSpeed;
-      } else if (/(?:攻撃と)?攻撃速度(?:が|を)?(?:約)?[^。低下]*?(?:\d+%)?(?:ずつ)?上昇|攻撃速度(?:が)?([\d\.]+)倍/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.atkSpeed;
+      if (/(?:攻撃と)?攻撃速度(?:が|を)?(?:約)?(?:[\d\.]+倍|[^。低下]*?\d+%[^。低下]*?上昇)/.test(allText)) {
+        rawScore += W.atkSpeed;
       }
-
-      if (/攻撃後の隙(?:が)?(?:約)?(\d+)%短縮/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.gapShort;
+      if (/攻撃後の隙(?:が|を)?(?:約)?(\d+)%短縮/.test(allText)) {
+        rawScore += W.gapShort;
       }
 
-      // 5. 防御無視・耐久割合削りなど高難度で効く特性
-      if (/防御を?無視/.test(allText)) rawScore += OHIGE_WEIGHTS.defIgnore;
+      if (/防御を?(?:\d+%?)?無視/.test(allText)) rawScore += W.defIgnore;
       if (!/(?:自身|対象)が(?:最大|現在)?耐久の(?:\d+)%の値のダメージを受ける/.test(allText) &&
-          /現在耐久の(?:\d+)%|耐久が低い程.*?与えるダメージ|最大耐久の(?:\d+)%|割合(?:ダメージ|削り)/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.hpPercentCut;
+          /現在耐久(?:の(?:\d+)%|が時間経過で減少)|最大耐久の(?:\d+)%|耐久が高い程.*?与えるダメージ|耐久が低い程.*?与えるダメージ|割合(?:ダメージ|削り)/.test(allText)) {
+        rawScore += W.hpPercentCut;
       }
 
-      // 〜程与えるダメージ上昇（最大N倍）
-      const scalingDmgMatch = allText.match(/[^。]*?程(?:与える)?ダメージ(?:が)?上昇(?:\(最大(?:約)?(\d+(?:\.\d+)?倍|\d+%)\))?[^。]*/);
-      if (scalingDmgMatch) {
-        const multMatch = scalingDmgMatch[0].match(/最大(?:約)?(\d+(?:\.\d+)?倍|\d+%)/);
-        let multVal = 1.5;
-        if (multMatch) {
-          if (multMatch[1].endsWith("倍")) multVal = parseFloat(multMatch[1]);
-          else if (multMatch[1].endsWith("%")) multVal = 1.0 + parseInt(multMatch[1], 10) / 100.0;
-        }
-        rawScore += Math.min(OHIGE_WEIGHTS.dmgDealtTarget, (multVal - 1.0) * 12.0);
-      }
-
-      // 与ダメ・与えるダメージ倍率
-      const multMatches = allText.matchAll(/(?:(?:自身|自分|標的|対象|敵|特殊能力中|計略(?:中|使用時(?:に)?))[^。]*?与えるダメージ|特殊攻撃(?:で|の|時|時の範囲攻撃で)?(?:与える)?ダメージ|与ダメージ)(?:が|は)?(?:約)?([\d\.]+)倍/g);
-      for (const mm of multMatches) {
+      // 与ダメージ倍率 / %上昇 / 〜程与ダメ上昇
+      let dmgPts = 0;
+      const dmgMultMatches = allText.matchAll(/与(?:える)?ダメージ(?:が|は)?(?:約)?([\d\.]+)倍/g);
+      for (const mm of dmgMultMatches) {
         const m = parseFloat(mm[1]);
-        if (m > 1.0) rawScore += Math.min(OHIGE_WEIGHTS.dmgDealtTarget, (m - 1.0) * 10.0);
+        if (m > 1.0 && m <= 10.0) dmgPts += Math.min(10.0, (m - 1.0) * 8.0);
+      }
+      const dmgPctMatches = allText.matchAll(/与(?:える)?ダメ(?:ージ)?(?:が|は)?(?:約)?(\d+)%(?:ずつ)?上昇/g);
+      for (const pm of dmgPctMatches) {
+        const v = parseInt(pm[1], 10);
+        if (v > 0) dmgPts += Math.min(8.0, v / 10.0);
+      }
+      if (/程与(?:える)?ダメージ(?:が)?上昇/.test(allText)) dmgPts += 8.0;
+      rawScore += Math.min(W.dmgDealtCap, dmgPts);
+
+      const atkMultMatch = allText.match(/攻撃の([\d\.]+)倍の(?:ダメージ|攻撃)/);
+      if (atkMultMatch) {
+        const am = parseFloat(atkMultMatch[1]);
+        if (am >= 4.0) rawScore += Math.min(W.highAtkMultCap, (am - 2.0) * 1.5);
       }
 
-      // 6. 配置自由度: 遠近両対応・複合属性・全マス移動/配置マス変更
-      if (c.rangeKind === "遠近") rawScore += OHIGE_WEIGHTS.bothRange;
-      if (c.attributes && c.attributes.length >= 2) rawScore += OHIGE_WEIGHTS.multiAttr;
+      // 7. 特殊能力 (異伝・特殊攻撃持ち) + 複数計略 + 配置自由度 + 実用トークン + 置くだけ支援
+      if (sp && sp.text) {
+        rawScore += W.specialAbility;
+        if (/自動で発動|ゲージ.*?蓄積量/.test(allText)) rawScore += W.specialAutoOrGauge;
+      }
+      if (sts.length >= 2) {
+        rawScore += Math.min(W.multiStrategyCap, (sts.length - 1) * W.multiStrategyPer);
+      }
+      if (c.rangeKind === "遠近") rawScore += W.bothRange;
       if (/全マス移動可能|配置(?:場所|マス)(?:を|の)?.*?に変更|全マス(?:に)?配置可能/.test(allText)) {
-        rawScore += OHIGE_WEIGHTS.tileFlexibility;
+        rawScore += W.tileFlexibility;
       }
-
-      // 7. トークンの質（気軽減など実用的なものは加点、攻撃のみの軽減トークンは加点しない）
-      const hasToken = /伏兵/.test(allText);
-      if (hasToken) {
-        if (/気|自然増加|再使用|巨大化|足止め|軽減|回復|無効化/.test(allText)) {
-          rawScore += OHIGE_WEIGHTS.usefulToken;
-        }
+      if (/伏兵/.test(allText) && /気|自然|再使用|巨大化|足止め|大破しない|無効化|与(?:える)?ダメージ|加算/.test(allText)) {
+        rawScore += W.usefulToken;
       }
-
-      // 置くだけ味方支援 (特技で味方/全城娘の攻防上昇等。特殊能力中などの限定発動は除く)
       const passiveTeamClause = skText.replace(/特殊能力中[^。]*?(?:。|$)/g, "");
-      if (/(?:射程内の?城娘|全ての?城娘|全味方|味方).*?(?:攻撃|防御|与ダメージ).*?上昇/.test(passiveTeamClause)) {
-        rawScore += OHIGE_WEIGHTS.passiveTeamBuff;
+      if (/(?:射程内の?城娘|全[^。]*城娘|全味方|味方).*?(?:攻撃|防御|与ダメ|射程).*?上昇/.test(passiveTeamClause)) {
+        rawScore += W.passiveTeamBuff;
       }
 
-      // 減点・抑制要素: チャージ・一撃型の単発倍率上限
-      const isCharge = /溜め|チャージ|一撃|単発/.test(allText);
-      const rawMultMatch = allText.match(/(?:攻撃(?:の|が)?|攻撃と(?:攻撃速度|与ダメージ)が)([\d\.]+)倍/);
-      if (rawMultMatch) {
-        const m = parseFloat(rawMultMatch[1]);
-        const pts = (m - 1.0) * 5.0;
-        rawScore += isCharge ? Math.min(OHIGE_WEIGHTS.chargeCap * 0.5, pts) : Math.min(OHIGE_WEIGHTS.chargeCap, pts);
-      }
-
-      // 条件が極端に限定的な効果（特定の敵種・特定マップ前提）は割引
-      if (/妖怪に対して|飛行敵に対して|水上|水マス/.test(allText)) {
-        rawScore *= OHIGE_WEIGHTS.conditionalDiscount;
-      }
-
-      // レアリティ加味
-      rawScore += (c.rarity || 5) * 2.0;
+      // 8. レアリティ (改弐持ち★5/★6は実質★6.5級として底上げ)
+      const hasKai2 = c.allSkills && c.allSkills.some(x => x && x.stage === "改弐");
+      const effRarity = hasKai2 ? Math.max(c.rarity || 5, 6.5) : (c.rarity || 5);
+      rawScore += effRarity * W.rarityMult;
 
       const finalScore = Math.round(rawScore * 10) / 10;
       return {
@@ -8741,17 +8844,17 @@
         item.weaponRank = idx + 1;
         item.weaponTotal = n;
 
-        // Tier0〜Tier3 thresholds
+        // Tier0〜Tier3 thresholds (calibrated for v2 scoring scale)
         let t = "選外";
-        if (idx === 0 && item.ohigeScore >= 55) {
+        if (idx === 0 && item.ohigeScore >= 72) {
           t = "Tier0";
-        } else if (idx < Math.max(1, Math.floor(n * 0.04)) && item.ohigeScore >= 55) {
+        } else if (idx < Math.max(1, Math.floor(n * 0.04)) && item.ohigeScore >= 72) {
           t = "Tier0";
-        } else if (idx < Math.max(2, Math.floor(n * 0.14)) && item.ohigeScore >= 46) {
+        } else if (idx < Math.max(2, Math.floor(n * 0.14)) && item.ohigeScore >= 58) {
           t = "Tier1";
-        } else if (idx < Math.max(4, Math.floor(n * 0.30)) && item.ohigeScore >= 36) {
+        } else if (idx < Math.max(4, Math.floor(n * 0.30)) && item.ohigeScore >= 46) {
           t = "Tier2";
-        } else if (idx < Math.max(6, Math.floor(n * 0.52)) && item.ohigeScore >= 26) {
+        } else if (idx < Math.max(6, Math.floor(n * 0.52)) && item.ohigeScore >= 34) {
           t = "Tier3";
         }
         item.ohigeWeaponTier = t;
@@ -8815,18 +8918,25 @@
 
   function createOhigeChip(item, rankBadgeText) {
     const c = item.castle;
+    const rankMap = getOhige2026RankMap();
+    const videoInfo = rankMap[c.name];
     const chip = document.createElement("div");
     chip.className = "tier-auto-chip tier-ohige-chip" + (item.isOverridden ? " is-overridden" : "");
     chip.setAttribute("data-castle-id", c.id);
     chip.setAttribute("data-castle-name", c.name);
 
+    const localIconSrc = `icons/${encodeURIComponent(c.id)}.png`;
     const avatar = document.createElement("img");
     avatar.className = "tier-ohige-chip-avatar";
     avatar.alt = c.name;
     avatar.loading = "lazy";
-    avatar.src = c.illustUrl || c.ojouUrl || "";
+    avatar.src = localIconSrc;
     avatar.onerror = () => {
-      avatar.style.display = "none";
+      if (c.illustUrl && avatar.src !== c.illustUrl) {
+        avatar.src = c.illustUrl;
+      } else {
+        avatar.style.display = "none";
+      }
     };
 
     const body = document.createElement("div");
@@ -8845,7 +8955,7 @@
     const nameEl = document.createElement("span");
     nameEl.className = "tier-ohige-chip-name";
     nameEl.textContent = (item.isOverridden ? "✏️ " : "") + c.name;
-    nameEl.title = c.name + (item.isOverridden ? ` (手動上書き: ${item.effectiveTier})` : "");
+    nameEl.title = c.name + (item.isOverridden ? ` (手動上書き: ${item.effectiveTier})` : "") + (videoInfo ? ` ｜ 2026総決算動画 ${videoInfo.weapon}${videoInfo.rank}位` : "");
     top.appendChild(nameEl);
 
     const sub = document.createElement("div");
@@ -8870,6 +8980,14 @@
     scoreSpan.className = "tier-ohige-score-tag";
     scoreSpan.textContent = `${item.ohigeScore}pt`;
     sub.appendChild(scoreSpan);
+
+    if (videoInfo) {
+      const vPill = document.createElement("span");
+      vPill.className = "tier-ohige-2026-pill";
+      vPill.textContent = `📺2026 ${videoInfo.rank}位${videoInfo.tie ? "ﾀｲ" : ""}`;
+      vPill.title = videoInfo.note;
+      sub.appendChild(vPill);
+    }
 
     body.appendChild(top);
     body.appendChild(sub);
@@ -8904,6 +9022,18 @@
     const countBadge = document.getElementById("tierOhigeOverrideCount");
     if (countBadge) countBadge.textContent = `(${overrideCount})`;
 
+    const noticePrimary = document.getElementById("tierNoticeOhigePrimary");
+    const noticeSecondary = document.getElementById("tierNoticeOhigeSecondary");
+    if (noticePrimary && noticeSecondary) {
+      if (ohigeTierScope === "video2026") {
+        noticePrimary.textContent = "おひげチャンネル「2026年総決算・武器種別最強Tier表（全24武器種）」準拠";
+        noticeSecondary.textContent = "各武器種の総合評価（★1〜★5）・1位〜5位（同率・該当なし含む）・評価要点を動画から直接反映。所持フィルタや検索・編成追加にも対応しています。";
+      } else {
+        noticePrimary.textContent = "おひげチャンネルの2026年環境評価ルールを data.js から機械的に再現した自動スコア目安";
+        noticeSecondary.textContent = "状態異常無効無効・効果重複・非解除範囲バフ・鼓舞・永続/配置特技・複数計略・特殊能力など2026年環境軸で全城娘（兜除く）を算定。Shift+クリック/右クリックで手動上書き可能です。";
+      }
+    }
+
     const filterWeapon = (document.getElementById("tierOhigeFilterWeapon")?.value || "").trim();
     const filterTerrain = (document.getElementById("tierOhigeFilterTerrain")?.value || "").trim();
     const filterRangeKind = (document.getElementById("tierOhigeFilterRangeKind")?.value || "").trim();
@@ -8927,6 +9057,194 @@
     };
 
     board.innerHTML = "";
+
+    if (ohigeTierScope === "video2026") {
+      const videoData = window.SCRE_OHIGE_2026;
+      if (!videoData || !Array.isArray(videoData.weapons)) {
+        board.innerHTML = `<div style="padding:20px; text-align:center; color:#888; font-size:12px;">2026年総決算データが読み込まれていません</div>`;
+        return;
+      }
+
+      const hasNarrowFilter = Boolean(filterTerrain || filterRangeKind || filterOwnership || filterSearch);
+      const scoreByName = new Map(allScores.map(it => [it.name, it]));
+
+      // 武器種総合評価クイックジャンプバー
+      const summaryEl = document.createElement("div");
+      summaryEl.className = "ohige-video-summary";
+      const summaryHead = document.createElement("div");
+      summaryHead.className = "ohige-video-summary-head";
+      summaryHead.innerHTML = `
+        <span>📊 全24武器種 総合評価順（★5→★1）｜ クリックで武器種絞り込み</span>
+        <a class="ohige-video-link" href="${escapeHtml(videoData.meta.channelUrl)}" target="_blank" rel="noopener noreferrer">📺 おひげチャンネル動画一覧 ↗</a>
+      `;
+      summaryEl.appendChild(summaryHead);
+
+      const pillsWrap = document.createElement("div");
+      pillsWrap.className = "ohige-video-summary-pills";
+
+      const allPill = document.createElement("button");
+      allPill.type = "button";
+      allPill.className = "ohige-weapon-jump-pill" + (!filterWeapon ? " active" : "");
+      allPill.textContent = "すべて (24種)";
+      allPill.addEventListener("click", () => {
+        const sel = document.getElementById("tierOhigeFilterWeapon");
+        if (sel) sel.value = "";
+        renderTierOhige();
+      });
+      pillsWrap.appendChild(allPill);
+
+      videoData.weapons.forEach(w => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "ohige-weapon-jump-pill" + (filterWeapon === w.weapon ? " active" : "");
+        pill.innerHTML = `<span>${escapeHtml(w.weapon)}</span><span class="pill-stars">${"★".repeat(w.stars)}</span>`;
+        pill.title = `${w.weapon} ${w.ratingLabel}（${w.rankings.length}体ランクイン）`;
+        pill.addEventListener("click", () => {
+          const sel = document.getElementById("tierOhigeFilterWeapon");
+          if (sel) sel.value = (sel.value === w.weapon) ? "" : w.weapon;
+          renderTierOhige();
+        });
+        pillsWrap.appendChild(pill);
+      });
+      summaryEl.appendChild(pillsWrap);
+      board.appendChild(summaryEl);
+
+      let renderedWeaponCount = 0;
+      const partyCount = party.filter(Boolean).length;
+
+      videoData.weapons.forEach(w => {
+        if (filterWeapon && w.weapon !== filterWeapon) return;
+
+        const matchedRankings = (w.rankings || []).map(r => {
+          const c = getCastleByName(r.name);
+          if (!c) return null;
+          const scItem = scoreByName.get(c.name) || { castle: c, isKabuto: false };
+          if (!isMatchFilter(scItem)) return null;
+          return { ...r, castle: c, scoreItem: scItem };
+        }).filter(Boolean);
+
+        if (matchedRankings.length === 0) return;
+        renderedWeaponCount++;
+
+        const card = document.createElement("div");
+        card.className = "ohige-video-weapon-card";
+
+        const header = document.createElement("div");
+        header.className = "ohige-video-weapon-header";
+        header.innerHTML = `
+          <div class="ohige-video-weapon-title">
+            <span>⚔️ ${escapeHtml(w.weapon)}</span>
+            <span class="ohige-star-badge ohige-star-${w.stars}">${escapeHtml(w.ratingLabel)}</span>
+            <span style="font-size:12px; font-weight:600; color:#6b5f52;">ランクイン ${w.rankings.length}体${hasNarrowFilter ? `（条件一致 ${matchedRankings.length}体）` : ""}</span>
+          </div>
+          <a class="ohige-video-link" href="${escapeHtml(w.videoUrl)}" target="_blank" rel="noopener noreferrer">▶ 解説動画を見る ↗</a>
+        `;
+        card.appendChild(header);
+
+        // Group rankings by rank number (preserves ties on same row)
+        const rankMap = new Map();
+        matchedRankings.forEach(entry => {
+          if (!rankMap.has(entry.rank)) rankMap.set(entry.rank, []);
+          rankMap.get(entry.rank).push(entry);
+        });
+
+        const listEl = document.createElement("div");
+        listEl.className = "ohige-video-rank-list";
+
+        Array.from(rankMap.keys()).sort((a, b) => a - b).forEach(rankNum => {
+          const entries = rankMap.get(rankNum);
+          const isTie = entries.length > 1 || entries.some(e => e.tie);
+
+          const rowEl = document.createElement("div");
+          rowEl.className = "ohige-video-rank-row";
+
+          const labelEl = document.createElement("div");
+          labelEl.className = `ohige-video-rank-label ohige-rank-${rankNum}`;
+          labelEl.innerHTML = `<span>${rankNum}位</span>${isTie ? `<span class="ohige-rank-tie-sub">同率</span>` : ""}`;
+          rowEl.appendChild(labelEl);
+
+          const itemsWrap = document.createElement("div");
+          itemsWrap.className = "ohige-video-rank-items";
+
+          entries.forEach(entry => {
+            const c = entry.castle;
+            const isOwned = Boolean(ownership.owned && ownership.owned[c.id]);
+            const inParty = party.some(p => p && p.id === c.id);
+
+            const itemEl = document.createElement("div");
+            itemEl.className = "ohige-video-castle-item" + (isOwned ? " is-owned" : "");
+            itemEl.innerHTML = `
+              <div class="ohige-video-castle-icon" data-action="detail" title="クリックで詳細を表示">
+                ${getIconHtml(c, 52)}
+              </div>
+              <div class="ohige-video-castle-body">
+                <div class="ohige-video-castle-head">
+                  <span class="ohige-video-castle-name" data-action="detail">${escapeHtml(c.name)}${entry.kai2 ? "［改弐］" : ""}</span>
+                  <span class="badge badge-rarity badge-rarity-${c.rarity}" style="font-size:10px;">★${c.rarity}</span>
+                  ${getAttrBadgeHtml(c)}
+                  ${isOwned ? `<span class="tier-ohige-2026-pill" style="background:#e8f5e9; color:#1b5e20; border-color:#a5d6a7;">✓ 所持</span>` : ""}
+                </div>
+                <div class="ohige-video-castle-note">${escapeHtml(entry.note)}</div>
+                <div class="ohige-video-castle-actions">
+                  <button type="button" class="btn btn-sm" data-action="detail" style="font-size:11px; padding:2px 8px;">詳細 ↗</button>
+                  <button type="button" class="btn btn-sm ${inParty ? "btn-secondary" : "btn-primary"}" data-action="add-party" ${inParty || partyCount >= 8 ? "disabled" : ""} style="font-size:11px; padding:2px 8px;">
+                    ${inParty ? "✓ 編成中" : (partyCount >= 8 ? "満員" : "+ 編成")}
+                  </button>
+                </div>
+              </div>
+            `;
+
+            itemEl.addEventListener("click", e => {
+              if (e.target.closest('[data-action="detail"]')) {
+                openCastleDetail(c.id);
+                return;
+              }
+              if (e.target.closest('[data-action="add-party"]')) {
+                if (party.filter(Boolean).length >= 8) {
+                  showToast("部隊が満員です（最大8体）");
+                  return;
+                }
+                const emptyIdx = party.findIndex(p => !p);
+                if (emptyIdx !== -1) {
+                  party[emptyIdx] = c;
+                  savePartyToStorage();
+                  renderPartySlots();
+                  renderTierOhige();
+                  showToast(`${c.name} を部隊に編成しました`);
+                }
+              }
+            });
+
+            itemsWrap.appendChild(itemEl);
+          });
+
+          rowEl.appendChild(itemsWrap);
+          listEl.appendChild(rowEl);
+        });
+
+        card.appendChild(listEl);
+
+        if (!hasNarrowFilter && w.rankings.length < 5) {
+          const maxRank = Math.max(...w.rankings.map(r => r.rank));
+          const emptyStart = w.rankings.length + 1;
+          const emptyText = emptyStart === 5 ? "5位" : `${emptyStart}位〜5位`;
+          const emptyEl = document.createElement("div");
+          emptyEl.className = "ohige-video-empty-slots";
+          emptyEl.textContent = `※ 動画内 ${emptyText} は「該当なし（空欄）」${maxRank === 1 && w.rankings.length === 1 ? "（単独1位）" : ""}`;
+          card.appendChild(emptyEl);
+        }
+
+        board.appendChild(card);
+      });
+
+      if (renderedWeaponCount === 0) {
+        const emptyMsg = document.createElement("div");
+        emptyMsg.style.cssText = "padding:24px; text-align:center; color:#888; font-size:12.5px;";
+        emptyMsg.textContent = "条件に一致する2026総決算ランクイン城娘がいません";
+        board.appendChild(emptyMsg);
+      }
+      return;
+    }
 
     if (ohigeTierScope === "weapon") {
       const WEAPON_TYPES = [
@@ -9765,6 +10083,7 @@
   }
 
   // Ohige Tier Controls
+  const btnOhigeScopeV2026 = document.getElementById("btnOhigeScopeVideo2026");
   const btnOhigeScopeW = document.getElementById("btnOhigeScopeWeapon");
   const btnOhigeScopeT = document.getElementById("btnOhigeScopeTerrain");
   const toggleOhigeTerrainTop = document.getElementById("ohigeTerrainTopToggle");
@@ -9773,6 +10092,7 @@
 
   function setOhigeTierScope(scope) {
     ohigeTierScope = scope;
+    if (btnOhigeScopeV2026) btnOhigeScopeV2026.classList.toggle("active", scope === "video2026");
     if (btnOhigeScopeW) btnOhigeScopeW.classList.toggle("active", scope === "weapon");
     if (btnOhigeScopeT) btnOhigeScopeT.classList.toggle("active", scope === "terrain");
     if (toggleOhigeTerrainTop) {
@@ -9781,6 +10101,7 @@
     renderTierOhige();
   }
 
+  if (btnOhigeScopeV2026) btnOhigeScopeV2026.addEventListener("click", () => setOhigeTierScope("video2026"));
   if (btnOhigeScopeW) btnOhigeScopeW.addEventListener("click", () => setOhigeTierScope("weapon"));
   if (btnOhigeScopeT) btnOhigeScopeT.addEventListener("click", () => setOhigeTierScope("terrain"));
 

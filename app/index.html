@@ -703,7 +703,7 @@
             <!-- Scope Switcher: 役割別 vs 全体 vs 武器種別 -->
             <div class="tier-scope-toggle">
               <button type="button" class="tier-scope-btn active" id="btnTierScopeRole" data-scope="role">🎭 役割別ティア</button>
-              <button type="button" class="tier-scope-btn" id="btnTierScopeOverall" data-scope="overall">🌐 全体ティア (1161体)</button>
+              <button type="button" class="tier-scope-btn" id="btnTierScopeOverall" data-scope="overall">🌐 全体ティア</button>
               <button type="button" class="tier-scope-btn" id="btnTierScopeWeapon" data-scope="weapon">⚔️ 武器種別ティア</button>
             </div>
 
@@ -853,17 +853,18 @@
         <div class="tier-notice-banner" id="tierNoticeBannerOhige">
           <div class="tier-notice-icon">🧔</div>
           <div class="tier-notice-body">
-            <div class="tier-notice-primary">このビューはおひげチャンネルの評価ルールを data.js から機械的に再現した目安です</div>
-            <div class="tier-notice-secondary">順位の丸写しではなく、評価ルールの再現です。環境変化（新城娘・バランス調整・新高難度）は手動上書きで吸収します。全員所持前提の武器種内・属性内の相対評価です（兜城娘は除外）。</div>
+            <div class="tier-notice-primary" id="tierNoticeOhigePrimary">おひげチャンネル「2026年総決算・武器種別最強Tier表（全24武器種）」準拠</div>
+            <div class="tier-notice-secondary" id="tierNoticeOhigeSecondary">各武器種の総合評価（★1〜★5）・1位〜5位ランキング・解説要点を動画から反映しています。自動スコアモードでは全城娘（兜除く）を2026年環境ルールで機械算定した目安も確認できます。</div>
           </div>
         </div>
 
         <!-- Controls Bar -->
         <div class="tier-auto-controls-bar">
           <div class="tier-auto-left-controls">
-            <!-- Scope Switcher: 武器種別 vs 属性別 -->
+            <!-- Scope Switcher: 2026総決算動画 vs 自動武器種別 vs 属性別 -->
             <div class="tier-scope-toggle">
-              <button type="button" class="tier-scope-btn active" id="btnOhigeScopeWeapon" data-scope="weapon">⚔️ 武器種別 (Tier0〜Tier3)</button>
+              <button type="button" class="tier-scope-btn active" id="btnOhigeScopeVideo2026" data-scope="video2026">📺 2026総決算 動画Tier (全24種)</button>
+              <button type="button" class="tier-scope-btn" id="btnOhigeScopeWeapon" data-scope="weapon">⚔️ 武器種別 (自動スコア)</button>
               <button type="button" class="tier-scope-btn" id="btnOhigeScopeTerrain" data-scope="terrain">🌾 属性別 (神セブン / TOP10)</button>
             </div>
 
