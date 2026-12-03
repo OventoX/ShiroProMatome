@@ -15965,20 +15965,20 @@ function showQuizResult() {
         const gStep = (slot && typeof slot.giantStep === "number") ? slot.giantStep : 5;
         slotEl.draggable = true;
         slotEl.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span style="font-size:12px; font-weight:bold; color:var(--text-sub);">枠 ${i + 1}</span>
-            <button type="button" class="btn btn-xs firing-slot-remove-btn" data-slot-idx="${i}" title="部隊から外す" style="padding:0 5px; line-height:16px;">&times;</button>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <span style="font-size:11px; font-weight:bold; color:var(--primary-color); background:rgba(139,46,32,0.1); padding:1px 6px; border-radius:4px;">枠 ${i + 1}</span>
+            <button type="button" class="btn btn-xs firing-slot-remove-btn" data-slot-idx="${i}" title="部隊から外す">&times;</button>
           </div>
-          <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-            ${getIconHtml(castle, 32)}
-            <div style="overflow:hidden; flex:1;">
-              <div style="font-size:12px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(castle.name)}">${escapeHtml(castle.name)}</div>
-              <div style="font-size:12px; color:var(--text-sub);">★${castle.rarity} [${escapeHtml(castle.weapon)}]</div>
+          <div style="display:flex; align-items:center; gap:7px; margin-bottom:6px; min-width:0;">
+            ${getIconHtml(castle, 36)}
+            <div style="overflow:hidden; flex:1; min-width:0;">
+              <div style="font-size:12px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-main);" title="${escapeHtml(castle.name)}">${escapeHtml(castle.name)}</div>
+              <div style="font-size:11px; color:var(--text-sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">★${castle.rarity} [${escapeHtml(castle.weapon)}]</div>
             </div>
           </div>
           <div style="margin-top:4px;">
-            <label style="font-size:12px; color:var(--text-sub); display:block; margin-bottom:2px;">巨大化段階:</label>
-            <select class="firing-giant-select form-control" data-slot-idx="${i}" style="width:100%; font-size:12px; padding:2px 4px; border:1px solid var(--border-color); border-radius:3px; background:var(--card-bg); color:var(--text-main);">
+            <label style="font-size:11px; color:var(--text-sub); display:block; margin-bottom:2px;">巨大化段階:</label>
+            <select class="firing-giant-select form-control" data-slot-idx="${i}" style="width:100%; font-size:12px; padding:3px 5px; border:1px solid var(--shiro-gold); border-radius:4px; background:#fffdf5; color:var(--text-main);">
               <option value="0" ${gStep === 0 ? "selected" : ""}>未巨大化 (base)</option>
               <option value="1" ${gStep === 1 ? "selected" : ""}>1段階 (推定値)</option>
               <option value="2" ${gStep === 2 ? "selected" : ""}>2段階 (推定値)</option>
@@ -16005,12 +16005,12 @@ function showQuizResult() {
       } else {
         slotEl.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span style="font-size:12px; font-weight:bold; color:var(--text-sub);">枠 ${i + 1}</span>
+            <span style="font-size:11px; font-weight:bold; color:var(--text-sub);">枠 ${i + 1}</span>
           </div>
-          <div style="text-align:center; padding:18px 4px; color:var(--text-sub);">
-            <div style="font-size:18px; margin-bottom:2px;">＋</div>
-            <div style="font-size:12px;">空き枠</div>
-            <div style="font-size:12px; color:#a0aec0; margin-top:2px;">(D&Dまたはタップ)</div>
+          <div style="text-align:center; padding:16px 4px; color:var(--text-sub);">
+            <div style="font-size:18px; margin-bottom:2px; color:var(--primary-color);">＋</div>
+            <div style="font-size:12px; font-weight:600;">空き枠</div>
+            <div style="font-size:11px; opacity:0.8; margin-top:2px;">(D&Dまたはタップ)</div>
           </div>
         `;
       }
@@ -17418,11 +17418,15 @@ function showQuizResult() {
     }
 
     for (let i = firingRangeState.damagePopups.length - 1; i >= 0; i--) {
-      firingRangeState.damagePopups[i].y -= dt * speed * 30;
-      firingRangeState.damagePopups[i].alpha -= dt * speed * 1.2;
+      firingRangeState.damagePopups[i].y -= dt * speed * 32;
+      firingRangeState.damagePopups[i].alpha -= dt * speed * 1.15;
       if (firingRangeState.damagePopups[i].alpha <= 0) {
         firingRangeState.damagePopups.splice(i, 1);
       }
+    }
+
+    if (firingRangeState.targetHitFlash > 0) {
+      firingRangeState.targetHitFlash = Math.max(0, firingRangeState.targetHitFlash - dt * speed * 4.5);
     }
 
     let shouldStop = false;
@@ -17485,38 +17489,130 @@ function showQuizResult() {
     }
   }
 
+  const firingIconCache = new Map();
+  let firingIconRedrawScheduled = false;
+
+  function getFiringCachedIcon(castleId) {
+    if (!castleId || typeof Image === "undefined") return null;
+    let entry = firingIconCache.get(castleId);
+    if (!entry) {
+      const img = new Image();
+      entry = { img, status: "loading" };
+      img.onload = () => {
+        entry.status = "loaded";
+        if (!firingIconRedrawScheduled && typeof requestAnimationFrame !== "undefined") {
+          firingIconRedrawScheduled = true;
+          requestAnimationFrame(() => {
+            firingIconRedrawScheduled = false;
+            drawFiringStageCanvas();
+          });
+        }
+      };
+      img.onerror = () => {
+        entry.status = "error";
+      };
+      img.src = `icons/${castleId}.png`;
+      firingIconCache.set(castleId, entry);
+    }
+    return entry.status === "loaded" && entry.img.naturalWidth > 0 ? entry.img : null;
+  }
+
+  function getAttrCanvasColors(castle) {
+    const attrs = castle?.attributes || [castle?.castleType || "無"];
+    const main = attrs[0] || castle?.castleType || "無";
+    const map = {
+      "平": { bg: "#2e9e5b", rim: "#68d391" },
+      "平山": { bg: "#6a8d32", rim: "#a3d959" },
+      "山": { bg: "#8a6d2f", rim: "#d6ad5a" },
+      "水": { bg: "#2a7ab0", rim: "#63b3ed" },
+      "地獄": { bg: "#7b2d8b", rim: "#c084fc" },
+      "無": { bg: "#5a6270", rim: "#cbd5e0" }
+    };
+    return map[main] || map["無"];
+  }
+
+  function drawRoundedPill(ctx, x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
   function drawFiringStageCanvas() {
     const canvas = document.getElementById("firingStageCanvas");
     if (!canvas || !canvas.getContext) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const w = canvas.width || 800;
-    const h = canvas.height || 260;
+    const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    const w = Math.max(240, Math.round((rect && rect.width) || canvas.clientWidth || 800));
+    const h = Math.max(200, Math.round((rect && rect.height) || canvas.clientHeight || 300));
+    const dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? Math.min(2, window.devicePixelRatio) : 1;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
 
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    // 夜戦漆藍・合戦場背景
     const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-    bgGrad.addColorStop(0, "#1a202c");
-    bgGrad.addColorStop(1, "#2d3748");
+    bgGrad.addColorStop(0, "#1c1310");
+    bgGrad.addColorStop(0.55, "#241914");
+    bgGrad.addColorStop(1, "#182230");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    // 淡い金線の戦術マス目
+    ctx.strokeStyle = "rgba(201, 162, 39, 0.09)";
     ctx.lineWidth = 1;
-    for (let x = 40; x < w; x += 40) {
+    const gridStepX = Math.max(36, Math.round(w / 16));
+    const gridStepY = Math.max(28, Math.round(h / 8));
+    for (let x = gridStepX; x < w; x += gridStepX) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
-    for (let y = 30; y < h; y += 30) {
+    for (let y = gridStepY; y < h; y += gridStepY) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    const targetX = w - 120;
+    // 的側への遠近スポットライト
+    const targetX = w - Math.max(72, Math.min(115, Math.round(w * 0.16)));
     const targetY = h / 2;
+    const spotGrad = ctx.createRadialGradient(targetX, targetY, 8, targetX, targetY, 120);
+    spotGrad.addColorStop(0, "rgba(229, 62, 62, 0.22)");
+    spotGrad.addColorStop(1, "rgba(229, 62, 62, 0)");
+    ctx.fillStyle = spotGrad;
+    ctx.fillRect(targetX - 130, 0, 260, h);
 
-    const col1X = 70;
-    const col2X = 180;
-    const rowY = [40, 100, 160, 220];
+    // 城娘配置座標 (2列 x 4行、上下余白確保でラベル非衝突)
+    const isNarrow = w < 460;
+    const col1X = Math.max(44, Math.round(w * (isNarrow ? 0.15 : 0.11)));
+    const col2X = Math.max(col1X + (isNarrow ? 68 : 88), Math.round(w * (isNarrow ? 0.38 : 0.27)));
+    const topPad = 36;
+    const botPad = 42;
+    const rowSpan = (h - topPad - botPad) / 3;
+    const rowY = [0, 1, 2, 3].map(idx => Math.round(topPad + rowSpan * idx));
+    const avatarR = Math.min(19, Math.max(14, Math.round(Math.min(w, h) * 0.066)));
+
+    // 戦線区切りライン
+    const lineX = Math.round((col2X + targetX) * 0.45);
+    ctx.save();
+    ctx.strokeStyle = "rgba(201, 162, 39, 0.22)";
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(lineX, 16);
+    ctx.lineTo(lineX, h - 16);
+    ctx.stroke();
+    ctx.restore();
 
     const slotCoords = [];
     for (let i = 0; i < 8; i++) {
@@ -17526,117 +17622,188 @@ function showQuizResult() {
 
       const s = firingRangeState.castleSlots[i];
       if (!s || !s.castle) {
-        ctx.fillStyle = "rgba(255,255,255,0.05)";
-        ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.fillStyle = "rgba(255, 245, 220, 0.04)";
+        ctx.beginPath(); ctx.arc(cx, cy, avatarR - 2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(201, 162, 39, 0.22)";
+        ctx.lineWidth = 1;
         ctx.stroke();
         continue;
       }
 
       const c = s.castle;
+      const isBuff = Boolean(s.stat?.isBuffWeapon);
+      const isMagic = Boolean(s.stat?.effectiveIgnore);
+      const attrCols = getAttrCanvasColors(c);
 
-      // 射程円 (Range Circle: calculatedStats.range に基づく相対円)
+      // 射程リング
       const rangeVal = s.stat?.effectiveRange || (c.stats && c.stats.giant5 && c.stats.giant5.range) || 300;
-      const rangeRadius = Math.max(30, Math.min(180, Math.round(rangeVal * 0.22)));
+      const rangeRadius = Math.max(avatarR + 10, Math.min(140, Math.round(rangeVal * 0.18)));
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, rangeRadius, 0, Math.PI * 2);
-      ctx.fillStyle = s.stat?.effectiveIgnore ? "rgba(159, 122, 234, 0.05)" : "rgba(66, 153, 225, 0.05)";
+      ctx.fillStyle = isBuff ? "rgba(46, 158, 91, 0.035)" : (isMagic ? "rgba(159, 122, 234, 0.04)" : "rgba(228, 193, 90, 0.035)");
       ctx.fill();
-      ctx.strokeStyle = s.stat?.effectiveIgnore ? "rgba(159, 122, 234, 0.35)" : "rgba(66, 153, 225, 0.35)";
+      ctx.strokeStyle = isBuff ? "rgba(104, 211, 145, 0.24)" : (isMagic ? "rgba(183, 148, 244, 0.3)" : "rgba(228, 193, 90, 0.24)");
       ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
+      ctx.setLineDash([3, 4]);
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = "#2b6cb0";
-      ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#4299e1";
-      ctx.lineWidth = 2;
+      // アイコン円 (ローカル画像があれば顔アイコンを描画)
+      const loadedImg = getFiringCachedIcon(c.id);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, avatarR, 0, Math.PI * 2);
+      ctx.clip();
+      if (loadedImg) {
+        ctx.drawImage(loadedImg, cx - avatarR, cy - avatarR, avatarR * 2, avatarR * 2);
+      } else {
+        ctx.fillStyle = attrCols.bg;
+        ctx.fillRect(cx - avatarR, cy - avatarR, avatarR * 2, avatarR * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `bold ${Math.round(avatarR * 0.68)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(c.name.replace(/^［.*?］/, "").slice(0, 2) || c.name.slice(0, 2), cx, cy);
+      }
+      ctx.restore();
+
+      // 外枠金リング + 攻撃チャージ進捗リング
+      ctx.strokeStyle = attrCols.rim;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, avatarR, 0, Math.PI * 2);
       ctx.stroke();
 
       const cycleTime = s.stat.cycleTime || 1;
       const chargeRatio = Math.min(1.0, s.timer / cycleTime);
-      ctx.strokeStyle = "#ecc94b";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = isBuff ? "#68d391" : (isMagic ? "#c084fc" : "#f5c542");
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
+      ctx.arc(cx, cy, avatarR + 3, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 12px sans-serif";
+      // アイコン下部の名前ピル（最大5文字）
+      const shortName = c.name.length > 6 ? c.name.slice(0, 5) + "…" : c.name;
+      ctx.font = "bold 10px sans-serif";
+      const pillW = Math.min(76, Math.max(36, Math.round(ctx.measureText(shortName).width) + 10));
+      const pillY = cy + avatarR + 3;
+      drawRoundedPill(ctx, cx - pillW / 2, pillY, pillW, 14, 4, "rgba(20, 12, 8, 0.86)", "rgba(201, 162, 39, 0.6)");
+      ctx.fillStyle = "#fff8e7";
       ctx.textAlign = "center";
-      ctx.fillText(c.name.slice(0, 4), cx, cy + 4);
+      ctx.textBaseline = "middle";
+      ctx.fillText(shortName, cx, pillY + 7);
 
-      ctx.fillStyle = "#cbd5e0";
-      ctx.font = "12px sans-serif";
-      ctx.fillText(c.weapon, cx, cy - 28);
+      // アイコン上部の小武器タグ
+      const wLabel = c.weapon || "";
+      if (wLabel) {
+        ctx.font = "10px sans-serif";
+        ctx.fillStyle = "rgba(247, 238, 208, 0.85)";
+        ctx.fillText(wLabel, cx, cy - avatarR - 8);
+      }
     }
 
+    // 弾丸と光跡
     firingRangeState.projectiles.forEach(p => {
-      const from = slotCoords[p.slotIdx] || { x: col1X, y: 130 };
+      const from = slotCoords[p.slotIdx] || { x: col1X, y: targetY };
       const curX = from.x + (targetX - from.x) * p.progress;
       const curY = from.y + (targetY - from.y) * p.progress;
+      const tailProg = Math.max(0, p.progress - 0.18);
+      const tailX = from.x + (targetX - from.x) * tailProg;
+      const tailY = from.y + (targetY - from.y) * tailProg;
 
-      ctx.fillStyle = p.isSpecial ? "#10b981" : (p.isTokugi ? "#2563eb" : (p.isMagic ? "#9f7aea" : "#ed8936"));
-      ctx.beginPath();
-      ctx.arc(curX, curY, 4, 0, Math.PI * 2);
-      ctx.fill();
+      const coreColor = p.isSpecial ? "#34d399" : (p.isTokugi ? "#60a5fa" : (p.isStrategy ? "#f87171" : (p.isMagic ? "#c084fc" : "#fbbf24")));
+      const trailColor = p.isSpecial ? "rgba(52, 211, 153, 0.55)" : (p.isTokugi ? "rgba(96, 165, 250, 0.55)" : (p.isStrategy ? "rgba(248, 113, 113, 0.55)" : (p.isMagic ? "rgba(192, 132, 252, 0.55)" : "rgba(251, 191, 36, 0.55)")));
 
-      ctx.strokeStyle = p.isSpecial ? "rgba(16, 185, 129, 0.4)" : (p.isTokugi ? "rgba(37, 99, 235, 0.4)" : (p.isMagic ? "rgba(159, 122, 234, 0.4)" : "rgba(237, 137, 54, 0.4)"));
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = trailColor;
+      ctx.lineWidth = (p.isStrategy || p.isSpecial) ? 3.5 : 2.2;
       ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
+      ctx.moveTo(tailX, tailY);
       ctx.lineTo(curX, curY);
       ctx.stroke();
+
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.arc(curX, curY, (p.isStrategy || p.isSpecial) ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
     });
 
-    ctx.fillStyle = "#9b2c2c";
-    ctx.beginPath(); ctx.arc(targetX, targetY, 36, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#f56565";
-    ctx.lineWidth = 3;
+    // 右側 ダミー的（和風多重標的＋ヒットフラッシュ）
+    const targetR = isNarrow ? 28 : 34;
+    const flash = firingRangeState.targetHitFlash || 0;
+    if (flash > 0.05) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${flash * 0.75})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(targetX, targetY, targetR + 6 + (1 - flash) * 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = flash > 0.3 ? "#c53030" : "#8b1e1e";
+    ctx.beginPath(); ctx.arc(targetX, targetY, targetR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#f5c542";
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
+    ctx.strokeStyle = "rgba(255, 245, 220, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(targetX, targetY, Math.round(targetR * 0.62), 0, Math.PI * 2); ctx.stroke();
+
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 20px sans-serif";
+    ctx.font = `bold ${isNarrow ? 16 : 20}px sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText("🎯", targetX, targetY + 7);
+    ctx.textBaseline = "middle";
+    ctx.fillText("🎯", targetX, targetY);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 12px sans-serif";
-    ctx.fillText(firingRangeState.dummyName || "的", targetX, targetY - 44);
+    // 的名称＆防御ピル
+    const dName = firingRangeState.dummyName || "的";
+    ctx.font = "bold 11px sans-serif";
+    const dPillW = Math.min(130, Math.max(64, Math.round(ctx.measureText(dName).width) + 14));
+    drawRoundedPill(ctx, targetX - dPillW / 2, targetY - targetR - 22, dPillW, 18, 5, "rgba(20, 12, 8, 0.85)", "rgba(201, 162, 39, 0.7)");
+    ctx.fillStyle = "#fff8e7";
+    ctx.fillText(dName, targetX, targetY - targetR - 13);
 
+    const defStr = `防: ${firingRangeState.targetDef}${firingRangeState.targetRed > 0 ? ` / 軽減${firingRangeState.targetRed}%` : ''}`;
+    ctx.font = "bold 11px sans-serif";
+    const defPillW = Math.min(140, Math.max(68, Math.round(ctx.measureText(defStr).width) + 14));
+    drawRoundedPill(ctx, targetX - defPillW / 2, targetY + targetR + 6, defPillW, 18, 5, "rgba(20, 12, 8, 0.85)", "rgba(245, 197, 66, 0.65)");
     ctx.fillStyle = "#fbd38d";
-    ctx.font = "12px sans-serif";
-    ctx.fillText(`防: ${firingRangeState.targetDef} ${firingRangeState.targetRed > 0 ? `(-${firingRangeState.targetRed}%)` : ''}`, targetX, targetY + 54);
+    ctx.fillText(defStr, targetX, targetY + targetR + 15);
 
+    // ダメージポップアップ（濃い縁取りで見やすく・端クランプ）
     firingRangeState.damagePopups.forEach(pop => {
-      let color;
-      if (pop.isSpecial) {
-        color = `rgba(16, 185, 129, ${pop.alpha})`;
-      } else if (pop.isTokugi) {
-        color = `rgba(37, 99, 235, ${pop.alpha})`;
-      } else if (pop.isStrategy) {
-        color = `rgba(246, 224, 94, ${pop.alpha})`;
-      } else if (pop.isMagic) {
-        color = `rgba(159, 122, 234, ${pop.alpha})`;
-      } else {
-        color = `rgba(237, 137, 54, ${pop.alpha})`;
-      }
-      ctx.fillStyle = color;
+      let fill;
+      if (pop.isSpecial) fill = `rgba(52, 211, 153, ${pop.alpha})`;
+      else if (pop.isTokugi) fill = `rgba(96, 165, 250, ${pop.alpha})`;
+      else if (pop.isStrategy) fill = `rgba(251, 191, 36, ${pop.alpha})`;
+      else if (pop.isMagic) fill = `rgba(192, 132, 252, ${pop.alpha})`;
+      else fill = `rgba(251, 146, 60, ${pop.alpha})`;
+
+      const px = Math.max(60, Math.min(w - 42, pop.x));
+      const py = Math.max(16, Math.min(h - 14, pop.y));
       ctx.font = (pop.isStrategy || pop.isTokugi || pop.isSpecial) ? "bold 15px sans-serif" : "bold 14px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.textBaseline = "middle";
+      ctx.strokeStyle = `rgba(15, 10, 8, ${pop.alpha * 0.9})`;
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(pop.text, px, py);
+      ctx.fillStyle = fill;
+      ctx.fillText(pop.text, px, py);
     });
+
+    ctx.restore();
   }
 
   function spawnDamagePopup(amount, isMagic, isStrategy, isTokugi, isSpecial) {
     const canvas = document.getElementById("firingStageCanvas");
-    const targetX = canvas ? (canvas.width - 120) : 680;
-    const targetY = canvas ? (canvas.height / 2) : 130;
+    const rect = canvas && canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    const w = Math.max(240, Math.round((rect && rect.width) || canvas?.clientWidth || 800));
+    const h = Math.max(200, Math.round((rect && rect.height) || canvas?.clientHeight || 300));
+    const targetX = w - Math.max(72, Math.min(115, Math.round(w * 0.16)));
+    const targetY = h / 2;
 
-    const jitterX = targetX + (Math.random() * 40 - 20);
-    const jitterY = targetY + (Math.random() * 30 - 15);
+    const jitterX = targetX + (Math.random() * 44 - 22);
+    const jitterY = targetY + (Math.random() * 34 - 17);
 
     let text = `+${amount.toLocaleString()}`;
     if (isSpecial) {
@@ -17647,6 +17814,7 @@ function showQuizResult() {
       text = `計略 +${amount.toLocaleString()}`;
     }
 
+    firingRangeState.targetHitFlash = 1.0;
     firingRangeState.damagePopups.push({
       text: text,
       x: jitterX,
@@ -17719,7 +17887,8 @@ function showQuizResult() {
     if (!svg) return;
     const pts = firingRangeState.timelinePoints;
     if (!pts || pts.length < 2) {
-      svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#718096" font-size="12px">試射を開始すると時間軸ダメージ推移グラフが描画されます</text>`;
+      svg.setAttribute("viewBox", "0 0 700 180");
+      svg.innerHTML = `<text x="350" y="90" text-anchor="middle" dominant-baseline="middle" fill="#5c402c" font-size="13px" font-weight="bold">試射を開始すると時間軸ダメージ推移グラフが描画されます</text>`;
       return;
     }
 
@@ -17727,30 +17896,47 @@ function showQuizResult() {
     const maxDmg = Math.max(1000, pts[pts.length - 1].totalDmg);
 
     const w = 700;
-    const h = 160;
-    const padL = 60;
-    const padR = 20;
-    const padT = 16;
-    const padB = 26;
+    const h = 180;
+    const padL = 62;
+    const padR = 22;
+    const padT = 18;
+    const padB = 28;
 
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
 
-    const polyPoints = pts.map(p => {
-      const x = padL + (p.time / maxTime) * plotW;
-      const y = h - padB - (p.totalDmg / maxDmg) * plotH;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
+    const coords = pts.map(p => ({
+      x: padL + (p.time / maxTime) * plotW,
+      y: h - padB - (p.totalDmg / maxDmg) * plotH
+    }));
+    const polyPoints = coords.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ");
+    const firstX = coords[0].x.toFixed(1);
+    const lastPt = coords[coords.length - 1];
+    const baseY = (h - padB).toFixed(1);
+    const areaPoints = `${firstX},${baseY} ${polyPoints} ${lastPt.x.toFixed(1)},${baseY}`;
+    const midY = (padT + plotH * 0.5).toFixed(1);
+    const midVal = Math.round(maxDmg / 2000);
 
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     svg.innerHTML = `
-      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#4a5568" stroke-width="1" />
-      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#4a5568" stroke-width="1" />
-      <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="#a0aec0" font-size="12px">${Math.round(maxDmg / 1000)}k</text>
-      <text x="${padL - 6}" y="${h - padB}" text-anchor="end" fill="#a0aec0" font-size="12px">0</text>
-      <text x="${padL}" y="${h - 6}" text-anchor="middle" fill="#a0aec0" font-size="12px">0s</text>
-      <text x="${w - padR}" y="${h - 6}" text-anchor="end" fill="#a0aec0" font-size="12px">${maxTime}s</text>
-      <polyline fill="none" stroke="#e67e22" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polyPoints}" />
+      <defs>
+        <linearGradient id="firingAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#e67e22" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#e67e22" stop-opacity="0.03" />
+        </linearGradient>
+      </defs>
+      <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(184,156,106,0.35)" stroke-dasharray="3 3" stroke-width="1" />
+      <line x1="${padL}" y1="${midY}" x2="${w - padR}" y2="${midY}" stroke="rgba(184,156,106,0.35)" stroke-dasharray="3 3" stroke-width="1" />
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#9c7c48" stroke-width="1.5" />
+      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#9c7c48" stroke-width="1.5" />
+      <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#4a2e1c" font-size="11px" font-weight="bold">${Math.round(maxDmg / 1000).toLocaleString()}k</text>
+      <text x="${padL - 8}" y="${Number(midY) + 4}" text-anchor="end" fill="#5c402c" font-size="11px">${midVal.toLocaleString()}k</text>
+      <text x="${padL - 8}" y="${h - padB}" text-anchor="end" fill="#5c402c" font-size="11px">0</text>
+      <text x="${padL}" y="${h - 8}" text-anchor="middle" fill="#4a2e1c" font-size="11px" font-weight="bold">0s</text>
+      <text x="${w - padR}" y="${h - 8}" text-anchor="end" fill="#4a2e1c" font-size="11px" font-weight="bold">${maxTime}s</text>
+      <polygon fill="url(#firingAreaGrad)" points="${areaPoints}" />
+      <polyline fill="none" stroke="#c0392b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${polyPoints}" />
+      <circle cx="${lastPt.x.toFixed(1)}" cy="${lastPt.y.toFixed(1)}" r="4" fill="#c0392b" stroke="#fffdf6" stroke-width="1.5" />
     `;
   }
 
@@ -17892,17 +18078,17 @@ function showQuizResult() {
     const isUp = diffDps >= 0;
 
     content.innerHTML = `
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
-        <div style="background:var(--nav-bg); padding:10px; border-radius:6px; border:1px solid var(--border-color);">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div style="background:#fffdf5; padding:10px 12px; border-radius:6px; border:1px solid var(--shiro-gold); color:var(--text-main);">
           <div style="font-size:12px; color:var(--text-sub);">基準 (Snapshot A)</div>
           <strong style="font-size:14px;">${escapeHtml(snapA.name)}</strong>
-          <div style="font-size:13px; font-weight:bold; color:#1a365d; margin-top:4px;">総DPS: ${snapA.totalDps.toLocaleString()} /秒</div>
+          <div style="font-size:13px; font-weight:bold; color:#8b2e20; margin-top:4px;">総DPS: ${snapA.totalDps.toLocaleString()} /秒</div>
           <div style="font-size:12px; color:var(--text-sub);">的: 防${escapeHtml(snapA.targetDef)} / 軽減${escapeHtml(snapA.targetRed)}%</div>
         </div>
-        <div style="background:var(--nav-bg); padding:10px; border-radius:6px; border:1px solid var(--border-color);">
+        <div style="background:#fffdf5; padding:10px 12px; border-radius:6px; border:1px solid var(--shiro-gold); color:var(--text-main);">
           <div style="font-size:12px; color:var(--text-sub);">比較対象 (Snapshot B)</div>
           <strong style="font-size:14px;">${escapeHtml(snapB.name)}</strong>
-          <div style="font-size:13px; font-weight:bold; color:#1a365d; margin-top:4px;">総DPS: ${snapB.totalDps.toLocaleString()} /秒</div>
+          <div style="font-size:13px; font-weight:bold; color:#8b2e20; margin-top:4px;">総DPS: ${snapB.totalDps.toLocaleString()} /秒</div>
           <div style="font-size:12px; color:var(--text-sub);">的: 防${escapeHtml(snapB.targetDef)} / 軽減${escapeHtml(snapB.targetRed)}%</div>
         </div>
       </div>
@@ -17914,9 +18100,10 @@ function showQuizResult() {
         </strong>
       </div>
 
-      <table class="table firing-comparison-table" style="width:100%; border-collapse:collapse; font-size:12px;">
+      <div class="firing-results-table-wrap">
+      <table class="table firing-results-table firing-comparison-table">
         <thead>
-          <tr style="background:var(--nav-bg); border-bottom:1px solid var(--border-color); text-align:left;">
+          <tr>
             <th>城娘</th>
             <th style="text-align:right;">Snapshot A (1撃 / DPS)</th>
             <th style="text-align:right;">Snapshot B (1撃 / DPS)</th>
@@ -17957,6 +18144,7 @@ function showQuizResult() {
           }).join("")}
         </tbody>
       </table>
+      </div>
     `;
 
     box.style.display = "block";
@@ -18223,6 +18411,15 @@ function showQuizResult() {
             removePartySlot(payload.fromIdx);
           }
         } catch (err) {}
+      });
+    }
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", () => {
+        const tabEl = document.getElementById("tab-firing-range");
+        if (tabEl && tabEl.classList.contains("active")) {
+          drawFiringStageCanvas();
+        }
       });
     }
   }
