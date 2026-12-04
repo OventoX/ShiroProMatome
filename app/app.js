@@ -9224,14 +9224,30 @@
 
         card.appendChild(listEl);
 
-        if (!hasNarrowFilter && w.rankings.length < 5) {
-          const maxRank = Math.max(...w.rankings.map(r => r.rank));
-          const emptyStart = w.rankings.length + 1;
-          const emptyText = emptyStart === 5 ? "5位" : `${emptyStart}位〜5位`;
-          const emptyEl = document.createElement("div");
-          emptyEl.className = "ohige-video-empty-slots";
-          emptyEl.textContent = `※ 動画内 ${emptyText} は「該当なし（空欄）」${maxRank === 1 && w.rankings.length === 1 ? "（単独1位）" : ""}`;
-          card.appendChild(emptyEl);
+        if (!hasNarrowFilter) {
+          const presentRanks = new Set((w.rankings || []).map(r => r.rank));
+          const missing = [1, 2, 3, 4, 5].filter(r => !presentRanks.has(r));
+          if (missing.length > 0) {
+            const ranges = [];
+            let start = missing[0];
+            let prev = missing[0];
+            for (let i = 1; i < missing.length; i++) {
+              if (missing[i] === prev + 1) {
+                prev = missing[i];
+              } else {
+                ranges.push(start === prev ? `${start}位` : `${start}位〜${prev}位`);
+                start = missing[i];
+                prev = missing[i];
+              }
+            }
+            ranges.push(start === prev ? `${start}位` : `${start}位〜${prev}位`);
+            const emptyText = ranges.join("・");
+            const maxRank = w.rankings.length > 0 ? Math.max(...w.rankings.map(r => r.rank)) : 0;
+            const emptyEl = document.createElement("div");
+            emptyEl.className = "ohige-video-empty-slots";
+            emptyEl.textContent = `※ 動画内 ${emptyText} は「該当なし（空欄）」${maxRank === 1 && w.rankings.length === 1 ? "（単独1位）" : ""}`;
+            card.appendChild(emptyEl);
+          }
         }
 
         board.appendChild(card);
